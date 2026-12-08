@@ -240,8 +240,10 @@ public class RegionMathUtils {
               return false;
           }
           double minY = Math.min(r.getMinY(), r.getMaxY());
-          double maxY = Math.max(r.getMinY(), r.getMaxY());
-          if (loc.getBlockY() < minY || loc.getBlockY() > maxY) {
+          // Treat the reset region as a single-block slab on the track surface
+          // (its bottom Y): a boat that is merely passing OVER it (Y above
+          // minY+1) must not trigger, matching TimingSystem.
+          if (loc.getY() < minY || loc.getY() >= minY + 1.0) {
               return false;
           }
 

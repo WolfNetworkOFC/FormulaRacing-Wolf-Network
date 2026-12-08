@@ -1243,13 +1243,17 @@ public class RegionListener implements Listener {
             String type = r.getType().toUpperCase();
             boolean isReset = type.equals("RESET");
             if (type.equals("START") || type.equals("END") || isReset) {
-                // RESET uses a point-in-region test on block coordinates: a region
-                // drawn one block tall on the track surface would otherwise be
-                // "entered" by any boat brushing past it, teleporting the driver
-                // mid-lap. START/END keep the swept test so the recorded crossing
-                // instant stays sub-tick accurate.
+                // RESET uses a point-in-region test against the BOAT's location
+                // (which sits on the ice surface), not the player's: a boat that is
+                // merely passing OVER a reset slab must not trigger it. Treating the
+                // region as a single-block slab on its bottom Y (see
+                // isInsideRegionBlocks) means only a boat actually on that surface
+                // fires, matching TimingSystem.
+                Location boatLoc = (player.isInsideVehicle() && player.getVehicle() instanceof Boat)
+                        ? player.getVehicle().getLocation()
+                        : player.getLocation();
                 boolean hit = isReset
-                        ? RegionMathUtils.isInsideRegionBlocks(to, r)
+                        ? RegionMathUtils.isInsideRegionBlocks(boatLoc, r)
                         : RegionMathUtils.intersectsRegion(from, to, r);
                 if (!hit) {
                     continue;

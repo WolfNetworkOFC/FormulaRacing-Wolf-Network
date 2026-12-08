@@ -48,6 +48,29 @@ public class FRThemeParser {
                 continue;
             }
 
+            // Hex color support: &#RRGGBB
+            if (part.startsWith("#") && part.length() >= 7) {
+                String hex = part.substring(1, 7);
+                if (hex.matches("[0-9a-fA-F]{6}")) {
+                    try {
+                        int r = Integer.parseInt(hex.substring(0, 2), 16);
+                        int g = Integer.parseInt(hex.substring(2, 4), 16);
+                        int b = Integer.parseInt(hex.substring(4, 6), 16);
+                        color = TextColor.color(r, g, b);
+                        decorations.clear();
+                        String content = part.length() > 7 ? part.substring(7) : "";
+                        Component built = Component.text(content).color(color);
+                        for (TextDecoration dec : decorations) {
+                            built = built.decorate(dec);
+                        }
+                        result = result.append(built);
+                        first = false;
+                        continue;
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+            }
+
             if (first) {
                 result = result.append(Component.text(part));
                 first = false;
@@ -155,6 +178,23 @@ public class FRThemeParser {
             }
 
             if (c == '&' && i + 1 < length) {
+                // Hex color support: &#RRGGBB
+                if (text.charAt(i + 1) == '#' && i + 7 < length) {
+                    String hex = text.substring(i + 2, i + 8);
+                    if (hex.matches("[0-9a-fA-F]{6}")) {
+                        try {
+                            int r = Integer.parseInt(hex.substring(0, 2), 16);
+                            int g = Integer.parseInt(hex.substring(2, 4), 16);
+                            int b = Integer.parseInt(hex.substring(4, 6), 16);
+                            currentColor = TextColor.color(r, g, b);
+                            decorations.clear();
+                            i += 8;
+                            continue;
+                        } catch (NumberFormatException ignored) {
+                        }
+                    }
+                }
+
                 char code = Character.toLowerCase(text.charAt(i + 1));
 
                 TextColor themeColor = getThemeColor(code, theme);

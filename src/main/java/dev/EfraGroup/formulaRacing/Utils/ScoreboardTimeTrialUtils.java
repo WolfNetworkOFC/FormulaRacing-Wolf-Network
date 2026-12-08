@@ -251,13 +251,13 @@ public class ScoreboardTimeTrialUtils {
         long averageTime = (totalFinishes > 0) ? (totalTime / totalFinishes) : -1L;
         long percentage = (attempts > 0) ? (totalFinishes * 100 / attempts) : 0L;
 
-        String finishColor = "§c";
-        if (percentage > 67) finishColor = "§a";
-        else if (percentage > 33) finishColor = "§e";
+        String finishColor = "&c";
+        if (percentage > 67) finishColor = "&a";
+        else if (percentage > 33) finishColor = "&e";
 
         List<String> lines = new ArrayList<>();
         lines.add(
-            "§f§l" +
+            "&f&l" +
                 tu.getTranslated(player, "scoreboard_tt_track", "{track}", trackName)
         );
 
@@ -272,13 +272,13 @@ public class ScoreboardTimeTrialUtils {
             }
         }
         if (creator != null) {
-            lines.add("§f§l" + tu.getTranslated(player, "scoreboard_tt_by", "{creator}", creator));
+            lines.add("&f&l" + tu.getTranslated(player, "scoreboard_tt_by", "{creator}", creator));
         }
 
         lines.add("");
-        lines.add("§e" + "Finishes: " + finishColor + totalFinishes + "/" + attempts + " (" + percentage + "%)");
-        lines.add("§e" + "Average: " + (averageTime != -1L ? formatMs(averageTime) : "(-)"));
-        lines.add("§a" + "Best: " + (bestTime != -1L ? formatMs(bestTime) : "(-)"));
+        lines.add("&e" + "Finishes: " + finishColor + totalFinishes + "/" + attempts + " (" + percentage + "%)");
+        lines.add("&e" + "Average: " + (averageTime != -1L ? formatMs(averageTime) : "(-)"));
+        lines.add("&a" + "Best: " + (bestTime != -1L ? formatMs(bestTime) : "(-)"));
 
         lines.add("");
         int count = finishes.size();
@@ -286,15 +286,15 @@ public class ScoreboardTimeTrialUtils {
         if (count != 0) {
             for (int i = count; i > limit; i--) {
                 long time = finishes.get(i - 1);
-                String lineColor = "§7";
-                if (time == bestTime) lineColor = "§a";
-                else if (time == slowestTime) lineColor = "§c";
-                lines.add("§f" + i + ". " + lineColor + formatMs(time));
+                String lineColor = "&7";
+                if (time == bestTime) lineColor = "&a";
+                else if (time == slowestTime) lineColor = "&c";
+                lines.add("&f" + i + ". " + lineColor + formatMs(time));
             }
         }
 
         lines.add("");
-        lines.add("§ewolfnetwork.com.br");
+        lines.add("&ewolfnetwork.com.br");
         this.adapter.updateLines(player, lines);
     }
 
@@ -329,10 +329,10 @@ public class ScoreboardTimeTrialUtils {
         );
 
         boolean compact = this.mysql.getPlayerCompactMode(player.getUniqueId());
-        String footer = "§ewolfnetwork.com.br";
+        String footer = "&ewolfnetwork.com.br";
 
         List<String> lines = new ArrayList<>();
-        lines.add("§f§l" + tu.getTranslated(player, "scoreboard_tt_track", "{track}", trackName));
+        lines.add("&f&l" + tu.getTranslated(player, "scoreboard_tt_track", "{track}", trackName));
 
         String creator = this.playerTrackOwners.getOrDefault(
             player.getUniqueId(),
@@ -345,11 +345,11 @@ public class ScoreboardTimeTrialUtils {
             }
         }
         if (creator != null) {
-            lines.add("§f§l" + tu.getTranslated(player, "scoreboard_tt_by", "{creator}", creator));
+            lines.add("&f&l" + tu.getTranslated(player, "scoreboard_tt_by", "{creator}", creator));
         }
 
         lines.add("");
-        lines.add(this.boldTitle("§e" + tu.getTranslated(player, "scoreboard_tt_leaderboard")));
+        lines.add(this.boldTitle("&e" + tu.getTranslated(player, "scoreboard_tt_leaderboard")));
 
         List<Integer> neighborIndexes = new ArrayList<>();
         DatabaseManager.TrackRecord firstPlace = null;
@@ -475,13 +475,13 @@ public class ScoreboardTimeTrialUtils {
         boolean isMe = tr.getPlayerName().equals(observerName);
         String color;
         if (isMe) {
-            color = "§f";
+            color = "&f";
         } else {
             switch (pos) {
-                case 1 -> color = "§6";
-                case 2 -> color = "§7";
-                case 3 -> color = "§c";
-                default -> color = "§f";
+                case 1 -> color = "&6";
+                case 2 -> color = "&7";
+                case 3 -> color = "&c";
+                default -> color = "&f";
             }
         }
 
@@ -491,7 +491,7 @@ public class ScoreboardTimeTrialUtils {
               "CP (" +
               this.formatTime(tr.getTime()) +
               ")";
-        String timeDisplay = "§f" + TimingScoreboardStyle.padRight(timeRaw, 12);
+        String timeDisplay = "&f" + TimingScoreboardStyle.padRight(timeRaw, 12);
         String configured = FormulaRacing.getInstance()
             .getConfig()
             .getString("scoreboard.style.accent-marker", "┃");
@@ -508,15 +508,15 @@ public class ScoreboardTimeTrialUtils {
         if (compact && !isMe && nameBase != null && nameBase.length() > 3) {
             nameBase = nameBase.substring(0, 3);
         }
-        String nameColor = isMe ? "§e§l" : "§f§r";
+        String nameColor = isMe ? "&e&l" : "&f&r";
         String nameDisplay =
             nameColor +
                 TimingScoreboardStyle.padRight(nameBase, compact ? 3 : 14) +
-                "§r";
+                "&r";
         // The viewer's own row is highlighted by bold weight rather than colour, so the
-        // time column stays readable in the same white as everyone else's. The §r after
+        // time column stays readable in the same white as everyone else's. The &r after
         // the number stops the bold from leaking into the time column.
-        String rank = (isMe ? color + "§l" : color) + pos + (isMe ? "§r" : "");
+        String rank = (isMe ? color + "&l" : color) + pos + (isMe ? "&r" : "");
 
         // Separator bars (||): first bar uses the player's chosen primary colour
         // (color1), second bar uses their accent colour (color2), both bold+italic.
@@ -527,7 +527,7 @@ public class ScoreboardTimeTrialUtils {
         String bar2Color = recordUuid != null
             ? hexToMinecraft(this.mysql.getPlayerColor2(recordUuid))
             : color;
-        String marker = bar1Color + "§o§l" + accent + "§r" + bar2Color + "§o§l" + accent + "§r";
+        String marker = bar1Color + "&o&l" + accent + "&r" + bar2Color + "&o&l" + accent + "&r";
 
         return rank + " " + timeDisplay + " " + marker + " " + nameDisplay;
     }
@@ -552,17 +552,13 @@ public class ScoreboardTimeTrialUtils {
 
     private static String hexToMinecraft(String hex) {
         if (hex == null || hex.isBlank()) {
-            return "§f";
+            return "&f";
         }
         String clean = hex.startsWith("#") ? hex.substring(1) : hex;
         if (clean.length() != 6) {
-            return "§f";
+            return "&f";
         }
-        StringBuilder sb = new StringBuilder("§");
-        for (char c : clean.toCharArray()) {
-            sb.append('§').append(Character.toLowerCase(c));
-        }
-        return sb.toString();
+        return "&#" + clean.toLowerCase();
     }
 
     public String formatTime(double timeInSeconds) {
@@ -578,12 +574,12 @@ public class ScoreboardTimeTrialUtils {
 
     private String boldTitle(String title) {
         if (title == null || title.isEmpty()) {
-            return "§l";
+            return "&l";
         }
-        if (title.length() >= 2 && title.charAt(0) == '§') {
-            return title.substring(0, 2) + "§l" + title.substring(2);
+        if (title.length() >= 2 && title.charAt(0) == '&') {
+            return title.substring(0, 2) + "&l" + title.substring(2);
         }
-        return "§l" + title;
+        return "&l" + title;
     }
 
     public void clearAll() {
