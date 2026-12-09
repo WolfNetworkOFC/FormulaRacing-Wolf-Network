@@ -342,6 +342,19 @@ public class DatabaseManager {
                 try {
                     stmt.executeUpdate("UPDATE fr_player_times SET plataforma = 'JAVA' WHERE plataforma = 'Java'");
                 } catch (SQLException ignored) {}
+                // Teams
+                stmt.executeUpdate(
+                    "CREATE TABLE IF NOT EXISTS fr_teams (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, creatorUUID TEXT, dateCreated INTEGER, tuning TEXT)"
+                );
+                stmt.executeUpdate(
+                    "CREATE TABLE IF NOT EXISTS fr_team_players (teamId INTEGER NOT NULL, playerUUID TEXT NOT NULL, PRIMARY KEY(teamId, playerUUID))"
+                );
+                stmt.executeUpdate(
+                    "CREATE TABLE IF NOT EXISTS fr_team_heat_entries (id INTEGER PRIMARY KEY AUTOINCREMENT, heatId INTEGER NOT NULL, teamId INTEGER NOT NULL, activeDriverUUID TEXT, currentLap INTEGER DEFAULT 0, currentCheckpoint INTEGER DEFAULT 0, startPosition INTEGER DEFAULT 0, pits INTEGER DEFAULT 0, laps INTEGER DEFAULT 0, finished INTEGER DEFAULT 0, lastSwapLap INTEGER DEFAULT -1, startTime INTEGER, endTime INTEGER)"
+                );
+                stmt.executeUpdate(
+                    "CREATE TABLE IF NOT EXISTS fr_team_laps (id INTEGER PRIMARY KEY AUTOINCREMENT, teamHeatEntryId INTEGER NOT NULL, lapStart INTEGER, lapEnd INTEGER, pitted INTEGER NOT NULL DEFAULT 0)"
+                );
             stmt.executeUpdate(
                 """
                 CREATE TABLE IF NOT EXISTS fr_tracks (
