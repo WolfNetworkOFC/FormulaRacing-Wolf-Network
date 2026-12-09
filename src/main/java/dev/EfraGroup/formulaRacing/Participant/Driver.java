@@ -74,7 +74,7 @@ public class Driver {
         this.startPosition = startPosition;
         this.position = startPosition;
         this.pitstops = 0;
-        this.laps = new ArrayList();
+        this.laps = new java.util.concurrent.CopyOnWriteArrayList();
         this.checkpointsReached = 0;
         this.state = DriverState.SETUP;
         this.ersenergy = 50;
