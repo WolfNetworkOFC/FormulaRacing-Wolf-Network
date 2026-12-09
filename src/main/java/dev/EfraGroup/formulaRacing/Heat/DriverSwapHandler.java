@@ -176,6 +176,14 @@ public class DriverSwapHandler {
         int oldStartPosition = (oldDriverObj != null) ? oldDriverObj.getStartPosition() : 0;
         int oldPits = (oldDriverObj != null) ? oldDriverObj.getPitstops() : 0;
         int oldLaps = (oldDriverObj != null) ? oldDriverObj.getLapCount() : 0;
+        // Preserve the in-progress lap state: without currentLap + checkpointsReached
+        // the new driver is invisible to checkpoint detection ("currentLap is null -
+        // skipping detection") until the next START/END crossing re-initialises it.
+        dev.EfraGroup.formulaRacing.Heat.Lap oldCurrentLap = (oldDriverObj != null) ? oldDriverObj.getCurrentLap() : null;
+        int oldCheckpoints = (oldDriverObj != null) ? oldDriverObj.getCheckpointsReached() : 0;
+        java.util.List<dev.EfraGroup.formulaRacing.Heat.Lap> oldLapList = (oldDriverObj != null)
+                ? new java.util.ArrayList<>(oldDriverObj.getLaps()) : new java.util.ArrayList<>();
+        dev.EfraGroup.formulaRacing.Participant.DriverState oldState = (oldDriverObj != null) ? oldDriverObj.getState() : null;
 
         // remove old driver from heat
         heat.getDrivers().remove(oldDriverUUID);
@@ -195,7 +203,12 @@ public class DriverSwapHandler {
         Driver newDriverObj = new Driver(newDriverUUID, heat.getId(), oldStartPosition);
         newDriverObj.setPosition(oldPosition);
         newDriverObj.setPitstops(oldPits + (swapType == SwapType.RIGHT_CLICK ? 1 : 0));
-        // laps preserved via heat entry; Driver lap list starts fresh for new driver
+        // Carry over the lap in progress + completed laps so checkpoint detection,
+        // lap timing and the scoreboard keep working seamlessly after the swap.
+        if (oldCurrentLap != null) newDriverObj.setCurrentLap(oldCurrentLap);
+        newDriverObj.setCheckpointsReached(oldCheckpoints);
+        for (dev.EfraGroup.formulaRacing.Heat.Lap l : oldLapList) newDriverObj.addLap(l);
+        if (oldState != null) newDriverObj.setState(oldState);
         heat.getDrivers().put(newDriverUUID, newDriverObj);
         if (plugin.getDriverLookup() != null) plugin.getDriverLookup().register(newDriverObj, heat);
         try {
