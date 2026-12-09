@@ -66,14 +66,31 @@ public class HeatDriverCommandService {
         HeatState heatState = heat.getHeatState();
         boolean lateSessionJoin = heatState == HeatState.QUALIFYING || heatState == HeatState.PRACTICE;
 
-        if (!this.isEditable(heatState) && !lateSessionJoin) {
+        // TimingSystem parity: late joins are also allowed into a qualifying heat
+        // that is already RACING (started), as long as we're still inside the
+        // session time limit. (Our QUALIFYING/PRACTICE states already cover timed
+        // sessions; this adds the RACING-qualifying case.)
+        boolean lateQualifyingJoin = false;
+        if (!lateSessionJoin && heatState == HeatState.RACING) {
+            dev.EfraGroup.formulaRacing.Round.Rounds roundForType = heat.getRound();
+            boolean isQualifyingRound = roundForType != null && (
+                roundForType.getRoundType() == dev.EfraGroup.formulaRacing.Round.RoundType.QUALIFICATION
+                || roundForType.getRoundType() == dev.EfraGroup.formulaRacing.Round.RoundType.SPRINT_QUALIFICATION
+            );
+            if (isQualifyingRound && heat.getStartTime() != null) {
+                lateQualifyingJoin = true;
+            }
+        }
+        boolean anyLateJoin = lateSessionJoin || lateQualifyingJoin;
+
+        if (!this.isEditable(heatState) && !anyLateJoin) {
             return DriverMutationResult.of(DriverMutationStatus.INVALID_HEAT_STATE);
         }
 
         // Late joins into a qualifying or practice session that is already running (parity
         // with TimingSystem's mid-qualifying add): the driver has to be online and the
         // session still has to have time left on the clock.
-        if (lateSessionJoin) {
+        if (anyLateJoin) {
             if (heat.getTimeLimit() != null && heat.getTimeLimit() > 0 && heat.getSessionTimeRemaining() <= 0L) {
                 return DriverMutationResult.of(DriverMutationStatus.SESSION_ENDED);
             }
@@ -111,7 +128,7 @@ public class HeatDriverCommandService {
             return DriverMutationResult.of(DriverMutationStatus.PERSISTENCE_ERROR);
         }
 
-        if (lateSessionJoin) {
+        if (anyLateJoin) {
             // A full sync would rebuild every Driver from the database and wipe the live
             // session state (laps, times, checkpoints) of the drivers already running.
             if (!this.registerLateSessionDriver(heat, targetUuid, insertPosition)) {
