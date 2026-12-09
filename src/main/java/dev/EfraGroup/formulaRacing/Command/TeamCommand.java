@@ -121,6 +121,32 @@ public class TeamCommand extends BaseCommand {
         }
     }
 
+    @Subcommand("start|starter|titular")
+    @Syntax("<team> <player>")
+    @Description("Sets which player starts the heat (moves to front of team list)")
+    public void onStart(CommandSender sender, String teamName, String playerName) {
+        Team team = teamManager.getTeam(teamName);
+        if (team == null) {
+            sender.sendMessage(ChatColor.RED + "Equipe não encontrada.");
+            return;
+        }
+        Player target = Bukkit.getPlayerExact(playerName);
+        UUID uuid;
+        if (target != null) {
+            uuid = target.getUniqueId();
+        } else {
+            @SuppressWarnings("deprecation")
+            org.bukkit.OfflinePlayer off = Bukkit.getOfflinePlayer(playerName);
+            uuid = off.getUniqueId();
+        }
+        if (!team.hasPlayer(uuid)) {
+            sender.sendMessage(ChatColor.RED + playerName + " não está no time.");
+            return;
+        }
+        team.setStartingPlayer(uuid);
+        sender.sendMessage(ChatColor.GREEN + playerName + " agora é o piloto titular de '" + team.getName() + "'.");
+    }
+
     @Subcommand("info")
     @Syntax("<team>")
     @Description("Shows team info")

@@ -58,6 +58,12 @@ public class Team implements Comparable<Team> {
         }
     }
 
+    /** Moves the given player to the front of the list (becomes the starting/active driver when added to a heat). */
+    public void setStartingPlayer(UUID uuid) {
+        players.remove(uuid);
+        players.add(0, uuid);
+    }
+
     public void removePlayer(UUID uuid) {
         players.remove(uuid);
     }
