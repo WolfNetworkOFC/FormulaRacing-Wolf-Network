@@ -1104,6 +1104,10 @@ public class TrackEditorCommand extends BaseCommand {
     @Description("Sets the teleport location for a specific position")
     @CommandCompletion("@nothing @tracks")
     public void onTpFinishPos(Player player, int position, @Optional String trackNameArg) {
+        if (position < 1) {
+            player.sendMessage("§cPosição inválida: use um número >= 1.");
+            return;
+        }
         String trackName = this.getTargetTrack(player, trackNameArg);
         if (trackName != null) {
             String trackNameWS = this.normalizeTrackName(trackName);

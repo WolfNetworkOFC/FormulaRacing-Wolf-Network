@@ -1466,18 +1466,16 @@ public class Heats {
                     }
                 }
             }
+            // Per-driver finish teleport lives ONLY in
+            // RaceCheckpointListener.teleportToSpectatorArea (finishPos → finishAll
+            // → stay put). finishHeat must NOT teleport again — that yanked drivers
+            // off their podium spot. Only unfinished online drivers (DNF'd by the
+            // heat ending) get sent to the track spawn so they aren't stranded.
             if (teleportToSpawn) {
                 Location targetLoc =
-                    this.plugin.getDatabaseManager().getTrackFinishAll(
+                    this.plugin.getTrackIntegrationManager().getTrackSpawn(
                         this.trackNameWS
                     );
-                if (targetLoc == null) {
-                    targetLoc =
-                        this.plugin.getTrackIntegrationManager().getTrackSpawn(
-                            this.trackNameWS
-                        );
-                }
-
                 if (targetLoc != null) {
                     Location finalTargetLoc = targetLoc;
                     for (Driver d : this.drivers.values()) {

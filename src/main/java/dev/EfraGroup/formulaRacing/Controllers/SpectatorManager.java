@@ -168,15 +168,10 @@ public class SpectatorManager {
     }
 
     private Location getSpectatorLocation(Events event) {
-        DatabaseManager db = this.plugin.getDatabaseManager();
-        String trackName = event.getTrackNameWS();
-        Location finishAll = db.getTrackFinishAll(trackName);
-        if (finishAll != null) {
-            return finishAll;
-        } else {
-            DatabaseManager.TrackData trackData = this.plugin.dm.getTrackData(trackName);
-            return trackData != null && trackData.getSpawnLocation() != null ? trackData.getSpawnLocation() : null;
-        }
+        // Spectator spawn is the TRACK SPAWN — finishAll is the post-race podium
+        // teleport, a different concept; don't reuse it here.
+        DatabaseManager.TrackData trackData = this.plugin.dm.getTrackData(event.getTrackNameWS());
+        return trackData != null && trackData.getSpawnLocation() != null ? trackData.getSpawnLocation() : null;
     }
 
     public boolean followDriver(Player spectatorPlayer, String driverName) {

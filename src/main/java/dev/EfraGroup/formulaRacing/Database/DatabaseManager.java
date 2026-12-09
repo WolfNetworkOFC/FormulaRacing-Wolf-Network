@@ -9118,8 +9118,12 @@ public class DatabaseManager {
      * ======================================================= */
 
     public void setTrackFinishAll(String trackNameWS, Location loc) {
+        // NOTE: do NOT overwrite fr_tracks.worldName here — that column is the
+        // track's own world. Writing the editor's current world over it corrupts
+        // the track. The finishAll world is read back from that same column, so
+        // finishAll must be set from within the track's own world.
         String sql =
-            "UPDATE fr_tracks SET finishAll_x = ?, finishAll_y = ?, finishAll_z = ?, finishAll_yaw = ?, finishAll_pitch = ?, worldName = ? WHERE trackNameWS = ?";
+            "UPDATE fr_tracks SET finishAll_x = ?, finishAll_y = ?, finishAll_z = ?, finishAll_yaw = ?, finishAll_pitch = ? WHERE trackNameWS = ?";
         try (
             Connection conn = getOrConnect();
             PreparedStatement ps = conn.prepareStatement(sql)
@@ -9129,8 +9133,7 @@ public class DatabaseManager {
             ps.setDouble(3, loc.getZ());
             ps.setDouble(4, loc.getYaw());
             ps.setDouble(5, loc.getPitch());
-            ps.setString(6, loc.getWorld().getName());
-            ps.setString(7, trackNameWS);
+            ps.setString(6, trackNameWS);
             ps.executeUpdate();
         } catch (SQLException e) {
             handleSqlError(e);
@@ -9148,14 +9151,15 @@ public class DatabaseManager {
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
                     double x = rs.getDouble("finishAll_x");
-        // If x is 0 and all others are 0 or null, it might not be set, but since they're coordinates, 0 is valid.
-        // However since we initialize with NULL, we can check with wasNull()
                     if (rs.wasNull()) return null;
-
                     double y = rs.getDouble("finishAll_y");
+                    if (rs.wasNull()) return null;
                     double z = rs.getDouble("finishAll_z");
+                    if (rs.wasNull()) return null;
                     double yaw = rs.getDouble("finishAll_yaw");
+                    if (rs.wasNull()) return null;
                     double pitch = rs.getDouble("finishAll_pitch");
+                    if (rs.wasNull()) return null;
                     String worldName = rs.getString("worldName");
                     World world = Bukkit.getWorld(worldName);
                     if (world == null) return null;
