@@ -66,6 +66,10 @@ public class RegionListener implements Listener {
     private final WolfTimingService timingService;
     private final Map<UUID, String> playerRegion = new ConcurrentHashMap<>();
     private final Map<String, List<DatabaseManager.RegionData>> regions = new ConcurrentHashMap<>();
+    /** world -> (chunkCell -> regions overlapping that chunk). Built in loadRegions. */
+    private final Map<String, Map<Long, List<DatabaseManager.RegionData>>> regionIndex = new ConcurrentHashMap<>();
+    /** Per-track checkpoint cache (avoids a DB hit every tick). Cleared on reload. */
+    private final Map<String, List<DatabaseManager.RegionData>> checkpointCache = new ConcurrentHashMap<>();
     private final Set<String> warnedWorlds = Collections.newSetFromMap(new ConcurrentHashMap<>());
     private final Map<UUID, Location> lastLocation = new ConcurrentHashMap<>();
     private final Map<UUID, Long> lastLocationNanos = new ConcurrentHashMap<>();
@@ -188,8 +192,64 @@ public class RegionListener implements Listener {
             ((List)newRegions.computeIfAbsent(world, (k) -> new ArrayList())).add(r);
         }
 
+        // Build the per-chunk spatial index so the hot path only tests regions
+        // whose chunk is under the player (previous/current), instead of every
+        // region in the world.
+        Map<String, Map<Long, List<DatabaseManager.RegionData>>> newIndex = new HashMap<>();
+        for (Map.Entry<String, List<DatabaseManager.RegionData>> e : newRegions.entrySet()) {
+            Map<Long, List<DatabaseManager.RegionData>> idx = new HashMap<>();
+            for (DatabaseManager.RegionData r : e.getValue()) {
+                int minCX = (int) Math.floor(Math.min(r.getMinX(), r.getMaxX()) / 16.0);
+                int maxCX = (int) Math.floor(Math.max(r.getMinX(), r.getMaxX()) / 16.0);
+                int minCZ = (int) Math.floor(Math.min(r.getMinZ(), r.getMaxZ()) / 16.0);
+                int maxCZ = (int) Math.floor(Math.max(r.getMinZ(), r.getMaxZ()) / 16.0);
+                for (int cx = minCX; cx <= maxCX; cx++) {
+                    for (int cz = minCZ; cz <= maxCZ; cz++) {
+                        idx.computeIfAbsent(cellKey(cx, cz), k -> new ArrayList<>()).add(r);
+                    }
+                }
+            }
+            newIndex.put(e.getKey(), idx);
+        }
+
         this.regions.keySet().removeIf((key) -> !newRegions.containsKey(key));
         this.regions.putAll(newRegions);
+        this.regionIndex.keySet().removeIf((key) -> !newIndex.containsKey(key));
+        this.regionIndex.putAll(newIndex);
+        this.checkpointCache.clear();
+    }
+
+    private static long cellKey(int chunkX, int chunkZ) {
+        return (((long) chunkX) << 32) ^ (chunkZ & 0xffffffffL);
+    }
+
+    /** Regions registered in the chunk cells touched by the two locations (deduped). */
+    private List<DatabaseManager.RegionData> nearbyRegions(String worldName, Location a, Location b) {
+        Map<Long, List<DatabaseManager.RegionData>> idx = this.regionIndex.get(worldName);
+        if (idx == null) return Collections.emptyList();
+        List<DatabaseManager.RegionData> out = new ArrayList<>();
+        Set<DatabaseManager.RegionData> seen =
+            Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (int pass = 0; pass < 2; pass++) {
+            Location loc = pass == 0 ? a : b;
+            if (loc == null) continue;
+            List<DatabaseManager.RegionData> cell = idx.get(cellKey(loc.getBlockX() >> 4, loc.getBlockZ() >> 4));
+            if (cell != null) {
+                for (DatabaseManager.RegionData r : cell) {
+                    if (seen.add(r)) out.add(r);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Cached checkpoint list per track (the DB is hit only on first use / reload). */
+    private List<DatabaseManager.RegionData> getCheckpointsCached(String trackNameWS) {
+        if (trackNameWS == null) return Collections.emptyList();
+        return this.checkpointCache.computeIfAbsent(trackNameWS, k -> {
+            List<DatabaseManager.RegionData> cps = this.database.getCheckpoints(k);
+            return cps != null ? cps : Collections.emptyList();
+        });
     }
 
     public void reloadRegions() {
@@ -267,10 +327,24 @@ public class RegionListener implements Listener {
 
 
             double distSq = previous.distanceSquared(current);
-            if (!(distSq < 0.01)) {
+            // Lower threshold: a slow-moving boat (dist < 0.1) must still be tested.
+            // The swept test handles any segment length, so we don't drop small moves.
+            if (!(distSq < 1.0e-6)) {
                 if (distSq > 2500.0F) {
+                    // Lag spike / desync: clamp the tested segment to <=49 blocks
+                    // toward current so a crossing in between isn't lost, instead
+                    // of discarding the whole segment.
+                    double d = Math.sqrt(distSq);
+                    double t = 49.0D / d;
+                    previous = new Location(
+                        current.getWorld(),
+                        previous.getX() + (current.getX() - previous.getX()) * t,
+                        previous.getY() + (current.getY() - previous.getY()) * t,
+                        previous.getZ() + (current.getZ() - previous.getZ()) * t
+                    );
                     this.lastLocation.put(uuid, currentRaw);
-                } else {
+                }
+                {
                     if (player.isInsideVehicle()) {
                         Entity vehicle = player.getVehicle();
                         if (vehicle instanceof Boat) {
@@ -286,58 +360,44 @@ public class RegionListener implements Listener {
                         this.plugin.getDebugManager().logRegionDetection("[RegionListener] Mundo null detectado para jogador " + player.getName());
                     } else {
                         String worldName = current.getWorld().getName().toLowerCase();
-                        List<DatabaseManager.RegionData> worldRegions = this.regions.get(worldName);
+                        // Only regions whose chunk overlaps previous/current (spatial index).
+                        List<DatabaseManager.RegionData> worldRegions = this.nearbyRegions(worldName, previous, current);
 
                         if (worldRegions != null && !worldRegions.isEmpty()) {
-                            // DEBUG: nearest region
-                            DatabaseManager.RegionData nearest = null;
-                            double nearestDist = Double.MAX_VALUE;
-                            for (DatabaseManager.RegionData region : worldRegions) {
-                                double cx = (region.getMinX() + region.getMaxX()) / 2.0;
-                                double cy = (region.getMinY() + region.getMaxY()) / 2.0;
-                                double cz = (region.getMinZ() + region.getMaxZ()) / 2.0;
-                                Location center = new Location(current.getWorld(), cx, cy, cz);
-                                double dist = current.distance(center);
-                                if (dist < nearestDist) {
-                                    nearestDist = dist;
-                                    nearest = region;
-                                }
-                            }
-
-                            // Check if crossed START/END region. When the player has an
-                            // intended track (running /tt, or lastTimeTrialTrack set),
-                            // only regions of THAT track are detected — otherwise tracks
-                            // with overlapping/stacked regions all trigger at once and
-                            // the wrong time trial starts (e.g. two tracks sharing the
-                            // same start line).
-                            DatabaseManager.RegionData startEndRegion = this.getRegionAtLine(player, previous, current, worldRegions);
-                                if (startEndRegion != null) {
-                                    Location finalFrom = previous.clone();
-                                    Location finalTo = current.clone();
-                                    double crossingFraction = RegionMathUtils.calculateRegionEntryProportion(
-                                        previous,
-                                        current,
-                                        startEndRegion
-                                    );
-                                    long crossingNanos = interpolateNanos(
-                                        previousNanos,
-                                        currentNanos,
-                                        crossingFraction
-                                    );
-                                    SchedulerHelper.runTaskFor(
-                                        this.plugin,
+                            // Multi-hit: process EVERY START/END/RESET region crossed this
+                            // tick instead of returning the first and dropping the rest.
+                            // The 1s START/END debounce downstream prevents a loop circuit
+                            // (START == END) from double-firing.
+                            List<DatabaseManager.RegionData> hitRegions = this.getRegionsAtLine(player, previous, current, worldRegions);
+                            for (DatabaseManager.RegionData hit : hitRegions) {
+                                Location finalFrom = previous.clone();
+                                Location finalTo = current.clone();
+                                double crossingFraction = RegionMathUtils.calculateRegionEntryProportion(
+                                    previous,
+                                    current,
+                                    hit
+                                );
+                                long crossingNanos = interpolateNanos(
+                                    previousNanos,
+                                    currentNanos,
+                                    crossingFraction
+                                );
+                                final DatabaseManager.RegionData hitRegion = hit;
+                                SchedulerHelper.runTaskFor(
+                                    this.plugin,
+                                    player,
+                                    () -> this.handleRegion(
                                         player,
-                                        () -> this.handleRegion(
-                                            player,
-                                            startEndRegion,
-                                            finalFrom,
-                                            finalTo,
-                                            crossingNanos
-                                        )
-                                    );
-                                } else {
-                                    this.reportIfStandingInStartLine(player, current, worldRegions);
-                                }
+                                        hitRegion,
+                                        finalFrom,
+                                        finalTo,
+                                        crossingNanos
+                                    )
+                                );
+                            }
+                            if (hitRegions.isEmpty()) {
+                                this.reportIfStandingInStartLine(player, current, worldRegions);
+                            }
 
                                 // LAGSTART/LAGEND are polled on their own pass rather than
                                 // competing for the single START/END result above. They sit on
@@ -359,7 +419,7 @@ public class RegionListener implements Listener {
                                     return;
                                 }
 
-                                List<DatabaseManager.RegionData> checkpoints = this.database.getCheckpoints(trackForCheckpoints);
+                                List<DatabaseManager.RegionData> checkpoints = this.getCheckpointsCached(trackForCheckpoints);
 
 
                                 if (!isInDuel && activeTrack != null) {
@@ -598,7 +658,7 @@ public class RegionListener implements Listener {
                         String duelTrackWS = this.timeTrialDuels.getDuelTrackNameCached(activeDuelId);
                         if (regionTrackWS.equalsIgnoreCase(duelTrackWS)) {
                             if (maxId != -1) {
-                                for(DatabaseManager.RegionData cp : this.database.getCheckpoints(duelTrackWS)) {
+                                for(DatabaseManager.RegionData cp : this.getCheckpointsCached(duelTrackWS)) {
                                     if (cp.getId() == maxId) {
                                         double x = (cp.getMinX() + cp.getMaxX()) / (double)2.0F;
                                         double z = (cp.getMinZ() + cp.getMaxZ()) / (double)2.0F;
@@ -1234,11 +1294,12 @@ public class RegionListener implements Listener {
         return minutes > 0L ? String.format("%02d:%02d.%03d", minutes, seconds, millis) : String.format("%02d.%03d", seconds, millis);
     }
 
-    private DatabaseManager.RegionData getRegionAtLine(Player player, Location from, Location to, List<DatabaseManager.RegionData> worldRegions) {
+    private List<DatabaseManager.RegionData> getRegionsAtLine(Player player, Location from, Location to, List<DatabaseManager.RegionData> worldRegions) {
         String intendedTrack = resolveIntendedTrack(player);
         // Normalize once per check (hot path: runs every 2 ticks per online player).
         String normalizedTrack = intendedTrack == null ? null
                 : intendedTrack.replaceAll("\\s+", "").toLowerCase();
+        List<DatabaseManager.RegionData> hits = new ArrayList<>();
         for(DatabaseManager.RegionData r : worldRegions) {
             String type = r.getType().toUpperCase();
             boolean isReset = type.equals("RESET");
@@ -1263,11 +1324,10 @@ public class RegionListener implements Listener {
                 if (normalizedTrack != null && !matchesNormalizedTrack(r, normalizedTrack)) {
                     continue;
                 }
-                return r;
+                hits.add(r);
             }
         }
-
-        return null;
+        return hits;
     }
 
     /**

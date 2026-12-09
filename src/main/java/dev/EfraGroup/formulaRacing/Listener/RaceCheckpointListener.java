@@ -152,10 +152,14 @@ public class RaceCheckpointListener implements Listener {
                                     }
                                 }
                                 if (driver.getCurrentLap() == null) {
+                                    // Don't lose the checkpoint just because the first
+                                    // START/END crossing hasn't initialised the lap yet
+                                    // (player spawned past the line, fast start, etc.).
+                                    // Initialise the lap now and keep detecting.
+                                    driver.newLap();
                                     this.plugin.getDebugManager().logRaceSystem(
-                                        "§c[CHECKPOINT] " + player.getName() + " currentLap is null - skipping detection"
+                                        "§e[CHECKPOINT] " + player.getName() + " currentLap was null - auto-initialised lap for checkpoint detection"
                                     );
-                                    return;
                                 }
                                 int checkpointsReached =
                                     driver.getCheckpointsReached();
