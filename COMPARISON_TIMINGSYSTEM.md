@@ -2,8 +2,8 @@
 
 ## O que o TimingSystem tem e o FormulaRacing NÃO tem (ou é inferior)
 
-1. Sistema de driver swap completo e polido — UI right-click em pit, offline replacement, /heat swap, TeamHeatEntry, transferência de estado, evento DriverSwapEvent. (FormulaRacing tem handler mas sem command offline, sem team entry, sem pit gating real)
-2. Sistema de equipes (Teams) — Team, TeamHeatEntry, múltiplos pilotos por carro, scoreboard team. (FormulaRacing não tem conceito de equipe)
+1. ✅ Sistema de driver swap completo e polido — UI right-click em pit, offline replacement, /heat swap, TeamHeatEntry, transferência de estado, evento DriverSwapEvent. (IMPLEMENTADO — ver PR #12)
+2. ✅ Sistema de equipes (Teams) — Team, TeamHeatEntry, múltiplos pilotos por carro, scoreboard team. (IMPLEMENTADO — ver PR #12)
 3. Regiões poligonais (Poly) com Polygonal2DRegion nativo do WorldEdit. (FormulaRacing tem poly via points string, menos robusto)
 4. Spawn location por região — TrackRegion carrega spawnLocation; RESET_TO_RESET_REGION_SPAWN teleporta para o spawn da região. (FormulaRacing não armazena spawn por região de reset)
 5. Opções de reset configuráveis — RESET_TO_LATEST_CHECKPOINT, RESET_TO_RESET_REGION_SPAWN, RESET_TO_TRACK_SPAWN. (FormulaRacing sempre vai para track spawn ou último checkpoint)
