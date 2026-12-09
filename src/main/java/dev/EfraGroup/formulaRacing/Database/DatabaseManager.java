@@ -9142,7 +9142,7 @@ public class DatabaseManager {
 
     public Location getTrackFinishAll(String trackNameWS) {
         String sql =
-            "SELECT finishAll_x, finishAll_y, finishAll_z, finishAll_yaw, finishAll_pitch, worldName FROM fr_tracks WHERE trackNameWS = ?";
+            "SELECT finishAll_x, finishAll_y, finishAll_z, finishAll_yaw, finishAll_pitch, worldName FROM fr_tracks WHERE LOWER(trackNameWS) = LOWER(?)";
         try (
             Connection conn = getOrConnect();
             PreparedStatement ps = conn.prepareStatement(sql)
@@ -9205,8 +9205,11 @@ public class DatabaseManager {
     }
 
     public Location getTrackFinishPos(String trackNameWS, int position) {
+        // Case-insensitive on trackNameWS: /trackedit stores normalizeTrackName
+        // (lowercase, no spaces) but heats may carry the display form. A plain
+        // "=" miss silently returned null → no teleport.
         String sql =
-            "SELECT x, y, z, yaw, pitch, worldName FROM fr_track_finish_positions WHERE trackNameWS = ? AND position = ?";
+            "SELECT x, y, z, yaw, pitch, worldName FROM fr_track_finish_positions WHERE LOWER(trackNameWS) = LOWER(?) AND position = ?";
         try (
             Connection conn = getOrConnect();
             PreparedStatement ps = conn.prepareStatement(sql)
