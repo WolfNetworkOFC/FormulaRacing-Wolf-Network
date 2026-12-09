@@ -11,8 +11,8 @@
 7. Driver state machine — DriverState (LOADED, STARTING, RUNNING, RESET, LAPRESET) com transições claras. (FormulaRacing tem DriverState mas menos usado)
 8. Endurance/timed heats — time limit, final lap, timed races. (FormulaRacing tem TimeBasedRaceSession mas menos integrado)
 9. Pit regions — TimingSystem tem região PIT dedicada e gating de swap por pit. (FormulaRacing não tem pit regions)
-10. Push-to-Pass / DRS — ambos têm, mas TimingSystem tem PushToPass transfer entre drivers no swap.
-11. Scoreboard team-aware — TimingSystem atualiza scoreboard por equipe.
+10. ✅ Push-to-Pass / DRS — ambos têm, mas TimingSystem tem PushToPass transfer entre drivers no swap. (IMPLEMENTADO — PTP transfer no swap, PR #12)
+11. ✅ Scoreboard team-aware — TimingSystem atualiza scoreboard por equipe. (IMPLEMENTADO — BuilderSupport team-aware, PR #12)
 12. Event database — EventDatabase com getHeats, getDriverFromRunningHeat. (FormulaRacing tem RaceEventManager)
 13. API pública rica — TimingSystemAPI, QuickRaceAPI, events (DriverSwapEvent). (FormulaRacing tem APIFormulaRacing mas menos endpoints)
 14. Boat utils mode — CustomBoatUtilsMode com edição. (FormulaRacing tem OpenBoatUtilsCommand)
@@ -40,4 +40,4 @@
 
 ## Resumo
 TimingSystem é mais maduro em endurance/teams/driver swap e regiões poligonais.
-FormulaRacing é mais maduro em Bedrock, Folia, scoreboard v2, fantasmas, ligas, duelos, multi-idioma.
+FormulaRacing é mais maduro em Bedrock, Folia, scoreboard v2, fantasmas, ligas, duelos, multi-idioma. (Itens 1, 2, 10 e 11 implementados — PR #12; rejoin/continue após desconexão — PR #13.)
