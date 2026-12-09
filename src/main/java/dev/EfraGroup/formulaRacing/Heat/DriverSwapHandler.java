@@ -217,21 +217,42 @@ public class DriverSwapHandler {
             heat.setFastestLapUUID(newDriverUUID);
         }
 
-        // placement
+        // placement: transfer the EXISTING boat (never spawn a new one — spawning
+        // a second boat and removing the old passenger makes the old boat look
+        // "broken"/despawned). Sequence on the boat's own thread so Folia is safe:
+        // 1) eject old driver  2) teleport new driver onto the boat spot
+        // 3) mount new driver  4) re-apply BoatUtils config for the new driver.
         if (newPlayer != null) {
             if (swapType == SwapType.RIGHT_CLICK && boatLocation != null) {
-                // remove old passenger, teleport, add new passenger
                 Entity boat = null;
                 if (oldPlayer != null && oldPlayer.getVehicle() instanceof Boat) boat = oldPlayer.getVehicle();
-                if (boat != null) {
+                if (boat != null && boat.isValid()) {
                     final Entity b = boat;
-                    SchedulerHelper.runTaskFor(plugin, b, () -> b.removePassenger(oldPlayer));
-                }
-                SchedulerHelper.teleport(newPlayer, boatLocation);
-                if (boat != null) {
-                    final Entity b = boat;
+                    final Player np = newPlayer;
+                    final Player op = oldPlayer;
+                    SchedulerHelper.runTaskFor(plugin, b, () -> {
+                        if (op != null && b.getPassengers().contains(op)) b.removePassenger(op);
+                    });
+                    SchedulerHelper.teleport(np, boatLocation);
                     SchedulerHelper.runTaskLater(plugin, () -> {
-                        SchedulerHelper.runTaskFor(plugin, b, () -> b.addPassenger(newPlayer));
+                        SchedulerHelper.runTaskFor(plugin, b, () -> {
+                            if (np.isOnline() && b.getPassengers().isEmpty()) b.addPassenger(np);
+                        });
+                        if (plugin.getPacketSender() != null) {
+                            plugin.getPacketSender().applyBoatUtilsToPlayer(np, heat.getTrackNameWS());
+                        }
+                    }, 2L);
+                } else {
+                    // boat gone/invalid: fall back to respawning a fresh boat for the new driver
+                    SchedulerHelper.teleport(newPlayer, boatLocation);
+                    SchedulerHelper.runTaskLater(plugin, () -> {
+                        if (!newPlayer.isOnline()) return;
+                        plugin.getAPI().spawnBoatAt(newPlayer, boatLocation, false, false, false,
+                            plugin.getRaceEventManager() != null &&
+                            plugin.getRaceEventManager().isBoatCollidableForPlayer(newPlayer.getUniqueId()));
+                        if (plugin.getPacketSender() != null) {
+                            plugin.getPacketSender().applyBoatUtilsToPlayer(newPlayer, heat.getTrackNameWS());
+                        }
                     }, 2L);
                 }
             } else {
