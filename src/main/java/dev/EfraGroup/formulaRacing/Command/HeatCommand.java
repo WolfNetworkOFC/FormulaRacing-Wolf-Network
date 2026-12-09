@@ -914,61 +914,6 @@ public class HeatCommand extends BaseCommand {
         );
     }
 
-    @Subcommand("set reversegrid")
-    @CommandCompletion("@heat full|50%|75%|100%")
-    @CommandPermission("formularacing.admin")
-    public void onSetReverseGrid(CommandSender sender, Heats heat, String mode) {
-        heat = this.resolveHeat(sender, heat);
-        if (heat == null) {
-            sender.sendMessage(
-                ChatColor.RED + "✗ Nenhum heat selecionado ou ativo!"
-            );
-            return;
-        }
-
-        if (heat.getHeatState() != HeatState.SETUP && heat.getHeatState() != HeatState.LOADED) {
-            sender.sendMessage(ChatColor.RED + "O heat deve estar em SETUP ou LOADED para inverter o grid!");
-            return;
-        }
-
-        if (mode == null || mode.isBlank()) {
-            sender.sendMessage(ChatColor.RED + "Uso: /heat set reversegrid <full|porcentagem>");
-            sender.sendMessage(ChatColor.GRAY + "Exemplos: full, 50%, 75%, 100%");
-            return;
-        }
-
-        String lower = mode.toLowerCase().trim();
-
-        if (lower.equals("full") || lower.equals("100%")) {
-            heat.reverseFullGrid();
-            sender.sendMessage(
-                "§a[Config] Grid 100% invertido para o heat §f" + heat.getName()
-            );
-        } else if (lower.equals("restore") || lower.equals("off") || lower.equals("0%")) {
-            heat.restoreOriginalGrid();
-            sender.sendMessage(
-                "§a[Config] Grid restaurado para ordem original no heat §f" + heat.getName()
-            );
-        } else {
-            // Parse percentage like "75%"
-            String numStr = lower.replace("%", "").trim();
-            try {
-                int percentage = Integer.parseInt(numStr);
-                if (percentage < 1 || percentage > 100) {
-                    sender.sendMessage(ChatColor.RED + "A porcentagem deve estar entre 1 e 100!");
-                    return;
-                }
-                heat.reverseGrid(percentage);
-                sender.sendMessage(
-                    "§a[Config] Grid invertido em " + percentage + "% para o heat §f" + heat.getName()
-                );
-            } catch (NumberFormatException e) {
-                sender.sendMessage(ChatColor.RED + "Valor inválido: " + mode);
-                sender.sendMessage(ChatColor.GRAY + "Use: full, 50%, 75%, 100%, restore");
-            }
-        }
-    }
-
     @Subcommand("set swap")
     @CommandCompletion("@heat true|false")
     @CommandPermission("formularacing.admin")
@@ -2689,7 +2634,7 @@ public class HeatCommand extends BaseCommand {
     }
 
     @Subcommand("set reversegrid")
-    @CommandCompletion("@heat @range:1-100")
+    @CommandCompletion("@heat <%>")
     @CommandPermission("formularacing.event.admin")
     @Description("Inverte o grid de largada do heat")
     public void onReverseGrid(
@@ -2699,27 +2644,15 @@ public class HeatCommand extends BaseCommand {
     ) {
         heat = this.resolveHeat(sender, heat);
         if (heat == null) {
-            sender.sendMessage(
-                ChatColor.RED + "✗ Nenhum heat selecionado ou ativo!"
-            );
+            sender.sendMessage(ChatColor.RED + "✗ Nenhum heat selecionado ou ativo!");
             return;
         }
 
         heat.reverseGrid(percentage);
-        sender.sendMessage(
-            ChatColor.GREEN +
-                "✓ Grid do heat " +
-                heat.getName() +
-                " invertido (" +
-                percentage +
-                "%)."
-        );
+        sender.sendMessage(ChatColor.GREEN + "✓ Grid do heat " + heat.getName() + " invertido (" + percentage + "%).");
 
         if (heat.getHeatState() == HeatState.LOADED) {
-            sender.sendMessage(
-                ChatColor.YELLOW +
-                    "⚠ O grid foi atualizado. Pilotos re-teleportados."
-            );
+            sender.sendMessage(ChatColor.YELLOW + "⚠ O grid foi atualizado. Pilotos re-teleportados.");
         }
     }
 
