@@ -75,10 +75,9 @@ public class DriverSwapHandler {
             plugin.sendMessage(clicker, "driver_swap_already_swapped");
             return false;
         }
-        if (!plugin.getPitStopManager().isPitStopCompleted(target.getUniqueId())) {
-            plugin.sendMessage(clicker, "driver_swap_not_completed");
-            return false;
-        }
+        // NOTE: isPitStopCompleted gate removed — tracks only define entry/area/exit
+        // (no minigame/start), so "completed" never becomes true and blocked every swap.
+        // Eligibility (one swap per lap) above is enough.
 
         performTransfer(clicker.getUniqueId(), target.getUniqueId(), heat, entry, false, SwapType.RIGHT_CLICK, vehicle.getLocation().clone());
         return true;
