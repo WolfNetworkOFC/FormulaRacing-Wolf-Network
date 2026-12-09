@@ -162,14 +162,18 @@ public class JoinListener implements Listener {
             if (this.plugin.getPacketSender() != null) {
                 this.plugin.getPacketSender().applyBoatUtilsToPlayer(player, heat.getTrackNameWS());
             }
-            org.bukkit.Location spawnLoc = this.plugin.getDatabaseManager().getTrackSpawn(heat.getTrackNameWS());
-            if (spawnLoc != null) {
-                SchedulerHelper.teleportAsync(this.plugin, player, spawnLoc).thenAccept(success -> {
+            org.bukkit.Location targetLoc = driver.getLastLocation();
+            if (targetLoc == null) {
+                targetLoc = this.plugin.getDatabaseManager().getTrackSpawn(heat.getTrackNameWS());
+            }
+            if (targetLoc != null) {
+                final org.bukkit.Location tLoc = targetLoc.clone();
+                SchedulerHelper.teleportAsync(this.plugin, player, tLoc).thenAccept(success -> {
                     if (Boolean.TRUE.equals(success) && player.isOnline()) {
                         SchedulerHelper.runTaskFor(this.plugin, player, () -> {
                             if (!player.isOnline()) return;
                             boolean collidable = heat.getCollisionMode() != CollisionMode.DISABLED;
-                            this.plugin.getAPI().spawnBoatAt(player, spawnLoc, false, false, false, collidable);
+                            this.plugin.getAPI().spawnBoatAt(player, tLoc, false, false, false, collidable);
                             this.plugin.getLonelyController().updatePlayersVisibility(player);
                         });
                     }

@@ -895,6 +895,7 @@ public class RaceEventManager {
                                 );
                             } else if (keepOffline) {
                                 driver.setOffline(true);
+                                driver.setLastLocation(player.getLocation().clone());
                                 keptOffline = true;
                                 // keep driver in heat + DriverLookup; do not remove
                             } else {

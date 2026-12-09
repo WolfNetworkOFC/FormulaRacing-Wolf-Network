@@ -30,6 +30,7 @@ public class Driver {
     private int checkpointsReached;
     private DriverState state;
     private boolean offline = false;
+    private org.bukkit.Location lastLocation;
     private boolean hasDrsPermission;
     private BossBar drsBossBar;
     private boolean hasdrs;
@@ -310,6 +311,14 @@ public class Driver {
 
     public void setOffline(boolean offline) {
         this.offline = offline;
+    }
+
+    public org.bukkit.Location getLastLocation() {
+        return this.lastLocation;
+    }
+
+    public void setLastLocation(org.bukkit.Location lastLocation) {
+        this.lastLocation = lastLocation;
     }
 
     public String getCachedDelta() {

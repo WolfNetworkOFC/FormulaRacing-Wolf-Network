@@ -1902,6 +1902,20 @@ public class Heats {
                             this.plugin.getPacketSender().applyBoatUtilsToPlayer(player, this.trackNameWS);
                             this.applyCollisionModeToPlayer(player);
                         }
+                        org.bukkit.Location tLoc = (d != null && d.getLastLocation() != null) ? d.getLastLocation() : this.plugin.getDatabaseManager().getTrackSpawn(this.trackNameWS);
+                        if (tLoc != null) {
+                            final org.bukkit.Location finalLoc = tLoc.clone();
+                            SchedulerHelper.teleportAsync(this.plugin, player, finalLoc).thenAccept(success -> {
+                                if (Boolean.TRUE.equals(success) && player.isOnline()) {
+                                    SchedulerHelper.runTaskFor(this.plugin, player, () -> {
+                                        if (!player.isOnline()) return;
+                                        boolean collidable = this.collisionMode != CollisionMode.DISABLED;
+                                        this.plugin.getAPI().spawnBoatAt(player, finalLoc, false, false, false, collidable);
+                                        this.plugin.getLonelyController().updatePlayersVisibility(player);
+                                    });
+                                }
+                            });
+                        }
                         player.sendMessage(
                             String.valueOf(ChatColor.GREEN) +
                                 "✓ Você reconectou à corrida!"
