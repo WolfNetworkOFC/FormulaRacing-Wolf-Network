@@ -318,9 +318,12 @@ public class GimmickManager {
             // counting from here instead of never firing anything.
             if (heat.getHeatState() != HeatState.RACING) return 1;
             int laps = completedLaps(heat);
-            baseline = lapBaseline.putIfAbsent(heat.getId(), laps);
-            if (baseline == null) baseline = laps;
-            return 1;
+            Integer fallback = lapBaseline.putIfAbsent(heat.getId(), laps);
+            if (fallback == null) {
+                return 1;
+            }
+            // Baseline was set concurrently by another thread; recompute from it.
+            return Math.max(1, completedLaps(heat) - fallback + 1);
         }
 
         return Math.max(1, completedLaps(heat) - baseline + 1);
@@ -684,7 +687,9 @@ public class GimmickManager {
 
         Location anchor = anchorOf(record.world(), record.backupEntries());
         if (anchor == null) {
-            deleteQuietly(record.backupFile());
+            // World not loaded yet: keep the backup for the next start/orphan
+            // sweep instead of losing the undo permanently.
+            logWarn("[Gimmick] Restauracao adiada para '" + record.gimmickName() + "' (mundo nao carregado); backup mantido.");
             return;
         }
 
