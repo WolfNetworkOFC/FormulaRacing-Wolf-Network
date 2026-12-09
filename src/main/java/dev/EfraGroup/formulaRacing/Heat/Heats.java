@@ -1234,12 +1234,22 @@ public class Heats {
             return;
         }
 
+        if (driver.isFinalLapActive() && !config.isRaceFinishedForAll()) {
+            // Before the leader starts the final lap for everyone, a driver
+            // crossing the line is NOT finishing his race — he's just completing
+            // whatever lap he's on. (finalLapActive is only true in this window
+            // if it was stale from a previous state; the normal flow sets it for
+            // all simultaneously when the leader crosses.)
+            return;
+        }
         if (driver.isFinalLapActive()) {
             // This crossing completed the final lap — the driver is done.
             // (The leader's crossing that STARTS the final lap doesn't hit this
             // branch: finalLapActive is only set true by that very crossing, so
             // the leader finishes on their NEXT crossing, like everyone else.)
             driver.setFinalLapActive(false);
+            int finishPos = this.finishedDriverCount.incrementAndGet();
+            driver.setPosition(finishPos);
             DriverFinishUtils.finishDriver(driver, this, this.plugin);
             this.updateLivePositions();
             if (this.drivers.values().stream().allMatch(d -> d.isFinished() || d.isDnf())) {
