@@ -786,6 +786,10 @@ public final class FormulaRacing extends JavaPlugin implements Listener {
         Bukkit.getPluginManager().registerEvents(this, this);
         Bukkit.getPluginManager().registerEvents(this.rcl, this);
         Bukkit.getPluginManager().registerEvents(
+            new dev.EfraGroup.formulaRacing.Listener.DriverSwapListener(),
+            this
+        );
+        Bukkit.getPluginManager().registerEvents(
             this.tvCameraListener,
             this
         );
