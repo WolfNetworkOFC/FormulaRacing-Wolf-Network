@@ -845,6 +845,7 @@ public class RaceEventManager {
 
     public boolean leaveEvent(Player player, boolean markDNF) {
         UUID uuid = player.getUniqueId();
+        boolean keptOffline = false;
         this.plugin.getLonelyController().clearGhost(uuid);
         if (
             this.plugin.getQuickRaceManager() != null &&
@@ -865,6 +866,10 @@ public class RaceEventManager {
                         boolean isRacing =
                             heat.getHeatState() == HeatState.RACING ||
                             heat.getHeatState() == HeatState.STARTING;
+                        // Keep offline (parity with TimingSystem): don't remove the
+                        // driver on a normal quit during an active race, so they can
+                        // reconnect and continue.
+                        boolean keepOffline = !markDNF && isRacing && !driver.isFinished() && !driver.isDnf();
                         if (isRacing && !driver.isFinished() && !driver.isDnf()) {
                             if (markDNF) {
                                 driver.setDnf(true);
@@ -888,6 +893,11 @@ public class RaceEventManager {
                                 player.sendMessage(
                                     "§e⚠ Você saiu da corrida e foi desqualificado."
                                 );
+                            } else if (keepOffline) {
+                                driver.setOffline(true);
+                                driver.setLastLocation(player.getLocation().clone());
+                                keptOffline = true;
+                                // keep driver in heat + DriverLookup; do not remove
                             } else {
                                 heat.removeDriver(uuid);
                             }
@@ -961,8 +971,10 @@ public class RaceEventManager {
                         this.plugin.getHotbarController().giveHotbarItems(leavePlayer);
                     }
                 });
-                event.removeSubscriber(uuid);
-                this.playerActiveEvent.remove(uuid);
+                if (!keptOffline) {
+                    event.removeSubscriber(uuid);
+                    this.playerActiveEvent.remove(uuid);
+                }
                 if (this.plugin.getDailyRaceManager() != null) {
                     this.plugin.getDailyRaceManager().notifyPlayerLeavePractice(uuid);
                 }

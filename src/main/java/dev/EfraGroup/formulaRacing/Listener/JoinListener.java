@@ -4,6 +4,10 @@ import dev.EfraGroup.formulaRacing.FormulaRacing;
 import dev.EfraGroup.formulaRacing.PacketSender;
 import dev.EfraGroup.formulaRacing.Controllers.HotbarController;
 import dev.EfraGroup.formulaRacing.Database.DatabaseManager;
+import dev.EfraGroup.formulaRacing.Heat.CollisionMode;
+import dev.EfraGroup.formulaRacing.Heat.HeatState;
+import dev.EfraGroup.formulaRacing.Heat.Heats;
+import dev.EfraGroup.formulaRacing.Participant.Driver;
 import dev.EfraGroup.formulaRacing.Utils.SchedulerHelper;
 import dev.EfraGroup.formulaRacing.BoatUtils.OpenBoatUtilsVersion;
 import me.clip.placeholderapi.PlaceholderAPI;
@@ -139,6 +143,45 @@ public class JoinListener implements Listener {
 
         });
         this.plugin.getLonelyController().updatePlayersVisibility(player);
+
+        // Rejoin/continue: if this player was kept offline in an active heat, reattach
+        SchedulerHelper.runTask(this.plugin, () -> {
+            if (this.plugin.getDriverLookup() == null) return;
+            Heats heat = this.plugin.getDriverLookup().getHeat(uuid);
+            Driver driver = this.plugin.getDriverLookup().getDriver(uuid);
+            if (heat == null || driver == null || !driver.isOffline()) return;
+            HeatState hs = heat.getHeatState();
+            if (hs != HeatState.RACING && hs != HeatState.STARTING) return;
+            driver.setOffline(false);
+            if (this.plugin.getRaceScoreboardManager() != null) {
+                this.plugin.getRaceScoreboardManager().addPlayer(player, heat);
+            }
+            if (this.plugin.getRaceActionBarManager() != null) {
+                this.plugin.getRaceActionBarManager().addPlayer(player, heat);
+            }
+            try { this.hotbarController.giveHeatHotbar(player, heat); } catch (Exception ignored) {}
+            if (this.plugin.getPacketSender() != null) {
+                this.plugin.getPacketSender().applyBoatUtilsToPlayer(player, heat.getTrackNameWS());
+            }
+            org.bukkit.Location targetLoc = driver.getLastLocation();
+            if (targetLoc == null) {
+                targetLoc = this.plugin.getDatabaseManager().getTrackSpawn(heat.getTrackNameWS());
+            }
+            if (targetLoc != null) {
+                final org.bukkit.Location tLoc = targetLoc.clone();
+                SchedulerHelper.teleportAsync(this.plugin, player, tLoc).thenAccept(success -> {
+                    if (Boolean.TRUE.equals(success) && player.isOnline()) {
+                        SchedulerHelper.runTaskFor(this.plugin, player, () -> {
+                            if (!player.isOnline()) return;
+                            boolean collidable = heat.getCollisionMode() != CollisionMode.DISABLED;
+                            this.plugin.getAPI().spawnBoatAt(player, tLoc, false, false, false, collidable);
+                            this.plugin.getLonelyController().updatePlayersVisibility(player);
+                        });
+                    }
+                });
+            }
+            player.sendMessage(ChatColor.GREEN + "§aVocê reconectou à corrida.");
+        });
 
         if (FormulaRacing.hasOpenBoatUtilsMod(player)) {
             int version = FormulaRacing.getInstance().getOpenBoatUtilsVersion(uuid);

@@ -29,6 +29,7 @@ import dev.EfraGroup.formulaRacing.Event.Events;
 import dev.EfraGroup.formulaRacing.Gui.Framework.GuiListener;
 import dev.EfraGroup.formulaRacing.Gui.Framework.GuiManager;
 import dev.EfraGroup.formulaRacing.Gui.ReadyCheckManager;
+import dev.EfraGroup.formulaRacing.Heat.HeatState;
 import dev.EfraGroup.formulaRacing.Heat.Heats;
 import dev.EfraGroup.formulaRacing.Heat.HeatCodes;
 import dev.EfraGroup.formulaRacing.Heat.Logic.DrsManager;
@@ -46,6 +47,7 @@ import dev.EfraGroup.formulaRacing.Listener.RaceMovementListener;
 import dev.EfraGroup.formulaRacing.Listener.RegionListener;
 import dev.EfraGroup.formulaRacing.Listener.SpawnBoatCleanupListener;
 import dev.EfraGroup.formulaRacing.PlaceHolder.PlaceholderRegister;
+import dev.EfraGroup.formulaRacing.Participant.Driver;
 import dev.EfraGroup.formulaRacing.Participant.DriverLookup;
 import dev.EfraGroup.formulaRacing.Round.RoundType;
 import dev.EfraGroup.formulaRacing.Round.Rounds;
@@ -1762,7 +1764,20 @@ public final class FormulaRacing extends JavaPlugin implements Listener {
         }
 
         if (this.raceEventManager != null) {
-            this.raceEventManager.removePlayerFromEvent(uuid);
+            // Keep offline drivers registered (rejoin support): only unregister
+            // if the driver is not being kept offline for rejoin.
+            Heats keptHeat = this.driverLookup != null ? this.driverLookup.getHeat(uuid) : null;
+            Driver keptDriver = this.driverLookup != null ? this.driverLookup.getDriver(uuid) : null;
+            boolean keptOffline = false;
+            if (keptHeat != null && keptDriver != null && !keptDriver.isFinished() && !keptDriver.isDnf()) {
+                HeatState hs = keptHeat.getHeatState();
+                if (hs == HeatState.RACING || hs == HeatState.STARTING) {
+                    keptOffline = true;
+                }
+            }
+            if (!keptOffline) {
+                this.raceEventManager.removePlayerFromEvent(uuid);
+            }
         }
 
         if (this.dailyRaceManager != null) {
@@ -1803,7 +1818,15 @@ public final class FormulaRacing extends JavaPlugin implements Listener {
             this.wolfMod.cleanupPlayer(uuid);
         }
         if (this.driverLookup != null) {
-            this.driverLookup.unregister(uuid);
+            Driver d = this.driverLookup.getDriver(uuid);
+            Heats h = this.driverLookup.getHeat(uuid);
+            boolean keptOffline = d != null && h != null && !d.isFinished() && !d.isDnf() &&
+                (h.getHeatState() == HeatState.RACING || h.getHeatState() == HeatState.STARTING);
+            if (!keptOffline) {
+                this.driverLookup.unregister(uuid);
+            } else {
+                if (d != null) d.setOffline(true);
+            }
         }
         // Reset player time back to world time
         this.resetTrackGameTime(player);

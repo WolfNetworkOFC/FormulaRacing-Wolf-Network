@@ -988,6 +988,29 @@ public class HeatCommand extends BaseCommand {
         );
     }
 
+    @Subcommand("removeoffline")
+    @CommandPermission("formularacing.admin")
+    @Description("Marks offline drivers as DNF")
+    public void onRemoveOffline(CommandSender sender, Heats heat) {
+        heat = this.resolveHeat(sender, heat);
+        if (heat == null) {
+            sender.sendMessage(ChatColor.RED + "✗ Nenhum heat selecionado ou ativo!");
+            return;
+        }
+        int count = 0;
+        for (Driver drv : new java.util.ArrayList<>(heat.getDrivers().values())) {
+            if (drv == null || drv.isFinished() || drv.isDnf()) continue;
+            if (Bukkit.getPlayer(drv.getUuid()) != null) continue;
+            drv.setDnf(true);
+            count++;
+        }
+        sender.sendMessage(ChatColor.GREEN + "✓ " + count + " piloto(s) offline marcado(s) como DNF.");
+        boolean allFinished = heat.getDrivers().values().stream().allMatch(d -> d.isFinished() || d.isDnf());
+        if (allFinished && heat.getHeatState() == HeatState.RACING) {
+            SchedulerHelper.runTask(this.plugin, (Runnable) heat::finishHeat);
+        }
+    }
+
     @Subcommand("set p2ppower")
     @CommandCompletion("@heat")
     @CommandPermission("formularacing.admin")
