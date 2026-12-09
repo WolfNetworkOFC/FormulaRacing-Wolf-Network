@@ -123,14 +123,10 @@ public class Events {
                         this.plugin.getDebugManager().logRaceSystem("Vencedor do evento " + this.displayName + ": " + winnerName);
                     }
 
-                    // Auto-cerimonia apenas se nao houver round PODIUM no evento
-                    // (quando ha, a cerimonia roda via o heat do round PODIUM).
-                    boolean hasPodiumRound = this.eventSchedule.getRounds().values().stream()
-                            .anyMatch(r -> r.getType() == RoundType.PODIUM);
-                    if (!hasPodiumRound && this.plugin.getPodiumManager() != null) {
-                        this.plugin.getPodiumManager().startCeremony(this, results);
-                    }
-
+                    // Podium ceremony is a ROUND (RoundType.PODIUM), never auto-fired
+                    // here: if the event has a podium round, the ceremony runs when
+                    // that round's heat starts (PodiumSession), using the previous
+                    // round's results. Without a podium round, just show standings.
                     this.plugin.getLeagueManager().onEventFinished(this, results);
                 }
             }
