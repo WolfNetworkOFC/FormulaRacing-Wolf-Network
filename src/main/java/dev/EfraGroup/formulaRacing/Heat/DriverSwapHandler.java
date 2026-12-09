@@ -262,9 +262,11 @@ public class DriverSwapHandler {
             }
         }
 
-        // pit swap marks
+        // pit swap marks + carry over "already pitted this lap" so the minigame
+        // doesn't reopen for the new driver on the same lap
         plugin.getPitStopManager().markDriverSwapped(oldDriverUUID, entry.getCurrentLap());
         plugin.getPitStopManager().markDriverSwapped(newDriverUUID, entry.getCurrentLap());
+        plugin.getPitStopManager().transferPitState(oldDriverUUID, newDriverUUID);
 
         // messages
         String oldName = (oldPlayer != null) ? oldPlayer.getName() : oldDriverUUID.toString();

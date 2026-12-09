@@ -542,6 +542,23 @@ public class PitStopManager {
         this.pitStopCompleted.remove(playerId);
     }
 
+    /**
+     * Transfers "already pitted this lap" state from the old driver to the new one
+     * after a driver swap, so the minigame doesn't reopen for the new driver on the
+     * same lap (onPlayerEnterPit gates on pitStopCompleted). Also carries over the
+     * in-pit bookkeeping (start time / passed flag) so pit duration and stats stay
+     * continuous across the swap.
+     */
+    public void transferPitState(UUID from, UUID to) {
+        if (from == null || to == null || from.equals(to)) return;
+        if (this.pitStopCompleted.remove(from)) this.pitStopCompleted.add(to);
+        if (this.playersPassedPitStop.remove(from)) this.playersPassedPitStop.add(to);
+        if (this.playersInPit.remove(from)) this.playersInPit.add(to);
+        if (this.playersInPitRegion.remove(from)) this.playersInPitRegion.add(to);
+        Long start = this.pitStartTimes.remove(from);
+        if (start != null) this.pitStartTimes.put(to, start);
+    }
+
     public PitBoxRegion getPitBoxAt(Location location) {
         if (location == null || location.getWorld() == null) return null;
         for (Map.Entry<String, PitStopRegion> entry : this.pitStopRegions.entrySet()) {
