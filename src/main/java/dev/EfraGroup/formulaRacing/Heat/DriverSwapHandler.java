@@ -38,16 +38,37 @@ public class DriverSwapHandler {
 
         FormulaRacing plugin = FormulaRacing.getInstance();
         Heats heat = plugin.getDriverLookup().getHeat(target.getUniqueId());
-        if (heat == null) return false;
-        if (!heat.isBoatSwitchingEnabled()) return false;
-        if (!heat.getDriverSwap()) return false;
-        if (heat.getHeatState() != HeatState.RACING) return false;
+        if (heat == null) {
+            plugin.getDebugManager().logRaceSystem("[DriverSwap] swap negado: heat null para target " + target.getName());
+            return false;
+        }
+        if (!heat.isBoatSwitchingEnabled()) {
+            plugin.getDebugManager().logRaceSystem("[DriverSwap] swap negado: boatSwitching desligado (heat " + heat.getId() + ")");
+            return false;
+        }
+        if (!heat.getDriverSwap()) {
+            plugin.getDebugManager().logRaceSystem("[DriverSwap] swap negado: getDriverSwap false (heat " + heat.getId() + ")");
+            return false;
+        }
+        if (heat.getHeatState() != HeatState.RACING) {
+            plugin.getDebugManager().logRaceSystem("[DriverSwap] swap negado: estado=" + heat.getHeatState() + " (esperado RACING)");
+            return false;
+        }
 
         TeamHeatEntry entry = heat.getTeamEntryByPlayer(target.getUniqueId());
-        if (entry == null) return false;
-        if (!entry.getActiveDriverUUID().equals(target.getUniqueId())) return false;
+        if (entry == null) {
+            plugin.getDebugManager().logRaceSystem("[DriverSwap] swap negado: sem TeamHeatEntry para " + target.getName() + " — você usou /heat add team?");
+            return false;
+        }
+        if (!entry.getActiveDriverUUID().equals(target.getUniqueId())) {
+            plugin.getDebugManager().logRaceSystem("[DriverSwap] swap negado: " + target.getName() + " não é o piloto ativo (" + entry.getActiveDriverUUID() + ")");
+            return false;
+        }
         // clicker must be on same team
-        if (!entry.isPlayerInTeam(clicker.getUniqueId())) return false;
+        if (!entry.isPlayerInTeam(clicker.getUniqueId())) {
+            plugin.getDebugManager().logRaceSystem("[DriverSwap] swap negado: " + clicker.getName() + " não está no time de " + target.getName());
+            return false;
+        }
         if (entry.hasSwappedThisLap()) {
             plugin.sendMessage(clicker, "driver_swap_already_swapped");
             return false;
@@ -55,6 +76,7 @@ public class DriverSwapHandler {
 
         Entity vehicle = target.getVehicle();
         if (vehicle == null || !(vehicle instanceof Boat)) {
+            plugin.getDebugManager().logRaceSystem("[DriverSwap] swap negado: " + target.getName() + " não está num barco (" + vehicle + ")");
             plugin.sendMessage(clicker, "driver_swap_not_in_boat");
             return false;
         }
@@ -63,6 +85,7 @@ public class DriverSwapHandler {
         // that is in a pit area OR in a pit box/start region.
         if (plugin.getPitStopManager().getPitBoxAt(vehicle.getLocation()) == null
                 && plugin.getPitStopManager().getPitAreaAtLocation(vehicle.getLocation()) == null) {
+            plugin.getDebugManager().logRaceSystem("[DriverSwap] swap negado: barco fora do pit (" + vehicle.getLocation() + ")");
             plugin.sendMessage(clicker, "driver_swap_not_in_pit");
             return false;
         }
