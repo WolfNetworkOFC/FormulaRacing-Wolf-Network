@@ -988,6 +988,7 @@ public class HeatCommand extends BaseCommand {
                 " §apara o heat §f" +
                 heat.getId()
         );
+    }
 
     @Subcommand("removeoffline")
     @CommandPermission("formularacing.admin")
