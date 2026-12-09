@@ -2,6 +2,8 @@ package dev.EfraGroup.formulaRacing.Utils.scoreboard.v2.builder;
 
 import dev.EfraGroup.formulaRacing.FormulaRacing;
 import dev.EfraGroup.formulaRacing.Heat.HeatState;
+import dev.EfraGroup.formulaRacing.Heat.Heats;
+import dev.EfraGroup.formulaRacing.Heat.TeamHeatEntry;
 import dev.EfraGroup.formulaRacing.Heat.Lap;
 import dev.EfraGroup.formulaRacing.Participant.Driver;
 import dev.EfraGroup.formulaRacing.Utils.Theme.FRThemeDefaults;
@@ -180,8 +182,16 @@ public final class BuilderSupport {
         } else {
             // Offline real player: show the actual name ("Offline <Name>"),
             // not a second "Offline" where the name should be.
-            String offlineName = Bukkit.getOfflinePlayer(current.getUuid()).getName();
-            name = offlineName != null ? offlineName : tr(context, "scoreboard_v2_offline");
+        String offlineName = Bukkit.getOfflinePlayer(current.getUuid()).getName();
+        name = offlineName != null ? offlineName : tr(context, "scoreboard_v2_offline");
+        }
+        // Team-aware (boat switching): show team name instead of driver name
+        Heats heat = context.heat();
+        if (heat != null && heat.isBoatSwitchingEnabled()) {
+            TeamHeatEntry entry = heat.getTeamEntryByPlayer(current.getUuid());
+            if (entry != null && entry.getTeamName() != null && !entry.getTeamName().isEmpty()) {
+                name = entry.getTeamName();
+            }
         }
         String rank = rankTag(pos, current, context);
         String middle = middleBlock(context, current, reference, p, qualifyingMode);

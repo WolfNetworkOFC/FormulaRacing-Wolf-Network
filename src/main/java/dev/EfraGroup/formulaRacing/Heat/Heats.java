@@ -12,6 +12,7 @@ import dev.EfraGroup.formulaRacing.Heat.Logic.QualifyingSession;
 import dev.EfraGroup.formulaRacing.Heat.Logic.RaceSession;
 import dev.EfraGroup.formulaRacing.Loneliness.DeltaGhostingController;
 import dev.EfraGroup.formulaRacing.Participant.Driver;
+import dev.EfraGroup.formulaRacing.team.Team;
 import dev.EfraGroup.formulaRacing.RegionBox;
 import dev.EfraGroup.formulaRacing.Round.RoundType;
 import dev.EfraGroup.formulaRacing.Round.Rounds;
@@ -80,6 +81,10 @@ public class Heats {
     private boolean pushtopass;
     private int deltaghosting;
     private boolean driverswap;
+    // Boat switching (team sharing) mode
+    private boolean boatSwitching = false;
+    private final Map<Integer, TeamHeatEntry> teamEntries = new ConcurrentHashMap<>();
+    private final Map<UUID, Integer> playerToTeam = new ConcurrentHashMap<>();
     private double drsdowntime;
     private double drsdownpower;
     private boolean realistc;
@@ -261,6 +266,105 @@ public class Heats {
     public void setDriverSwap(boolean driverswap) {
         this.driverswap = driverswap;
         this.markConfigDirty();
+    }
+
+    // ---- Boat switching / teams ----
+    public boolean isBoatSwitchingEnabled() {
+        return this.boatSwitching;
+    }
+
+    public void setBoatSwitching(boolean boatSwitching) {
+        this.boatSwitching = boatSwitching;
+        this.markConfigDirty();
+    }
+
+    public Map<Integer, TeamHeatEntry> getTeamEntries() {
+        return this.teamEntries;
+    }
+
+    public TeamHeatEntry getTeamEntry(int teamId) {
+        return this.teamEntries.get(teamId);
+    }
+
+    public TeamHeatEntry getTeamEntryByPlayer(UUID uuid) {
+        if (uuid == null) return null;
+        Integer teamId = this.playerToTeam.get(uuid);
+        if (teamId == null) return null;
+        return this.teamEntries.get(teamId);
+    }
+
+    public Integer getPlayerTeam(UUID uuid) {
+        return this.playerToTeam.get(uuid);
+    }
+
+    public boolean addTeamToHeat(Team team, int startPosition) {
+        if (team == null) return false;
+        if (this.teamEntries.containsKey(team.getId())) return false;
+        // pick first online member as active driver
+        UUID active = null;
+        for (UUID m : team.getPlayers()) {
+            org.bukkit.entity.Player p = org.bukkit.Bukkit.getPlayer(m);
+            if (p != null && p.isOnline()) { active = m; break; }
+        }
+        if (active == null && !team.getPlayers().isEmpty()) {
+            active = team.getPlayers().get(0);
+        }
+        if (active == null) return false;
+        TeamHeatEntry entry = new TeamHeatEntry(this, team.getId(), team.getName(), active, startPosition);
+        this.teamEntries.put(team.getId(), entry);
+        for (UUID m : team.getPlayers()) {
+            this.playerToTeam.put(m, team.getId());
+        }
+        // create Driver row for active driver
+        Driver driver = new Driver(active, this.id, startPosition);
+        this.drivers.put(active, driver);
+        if (this.plugin != null && this.plugin.getDriverLookup() != null) {
+            this.plugin.getDriverLookup().register(driver, this);
+        }
+        if (this.plugin != null && this.id > 0 && this.plugin.getRaceEventManager() != null) {
+            this.plugin.getRaceEventManager().getDatabaseManager().createDriver(driver);
+        }
+        // persist team heat entry
+        try {
+            if (this.plugin != null && this.id > 0) {
+                int dbId = this.plugin.getDatabaseManager().createTeamHeatEntry(this.id, team.getId(), active, startPosition);
+                entry.setDbId(dbId);
+            }
+        } catch (Exception ignored) {
+        }
+        return true;
+    }
+
+    public boolean removeTeamFromHeat(int teamId) {
+        TeamHeatEntry entry = this.teamEntries.remove(teamId);
+        if (entry == null) return false;
+        // remove active driver
+        UUID active = entry.getActiveDriverUUID();
+        if (active != null) {
+            this.drivers.remove(active);
+            if (this.plugin != null && this.plugin.getDriverLookup() != null) {
+                this.plugin.getDriverLookup().unregister(active);
+            }
+        }
+        // remove player->team mappings for that team's members
+        // (best effort: remove any mapping pointing to teamId)
+        List<UUID> toRemove = new ArrayList<>();
+        for (Map.Entry<UUID, Integer> e : this.playerToTeam.entrySet()) {
+            if (e.getValue() != null && e.getValue() == teamId) toRemove.add(e.getKey());
+        }
+        for (UUID u : toRemove) this.playerToTeam.remove(u);
+        try {
+            if (this.plugin != null && entry.getDbId() > 0) {
+                this.plugin.getDatabaseManager().removeTeamHeatEntry(entry.getDbId());
+            }
+        } catch (Exception ignored) {
+        }
+        return true;
+    }
+
+    public void swapTeamDriver(TeamHeatEntry entry, UUID newDriverUUID) {
+        if (entry == null || newDriverUUID == null) return;
+        entry.swapDriver(newDriverUUID);
     }
 
     public boolean isDrsEnabled() {

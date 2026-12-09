@@ -1,0 +1,106 @@
+package dev.EfraGroup.formulaRacing.team;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Represents a team (equipe) of players that can share a car in boat-switching heats.
+ * Mirrors TimingSystem's team.Team, adapted to FormulaRacing conventions.
+ */
+public class Team implements Comparable<Team> {
+
+    private final int id;
+    private String name;
+    private final UUID creator;
+    private final long dateCreated;
+    private final List<UUID> players = new ArrayList<>();
+    private String tuningJson; // optional, reserved for future TeamTuning
+
+    public Team(int id, String name, UUID creator, long dateCreated) {
+        this.id = id;
+        this.name = name;
+        this.creator = creator;
+        this.dateCreated = dateCreated;
+    }
+
+    public int getId() {
+        return id;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public void setName(String name) {
+        this.name = name;
+    }
+
+    public UUID getCreator() {
+        return creator;
+    }
+
+    public long getDateCreated() {
+        return dateCreated;
+    }
+
+    public List<UUID> getPlayers() {
+        return players;
+    }
+
+    public boolean hasPlayer(UUID uuid) {
+        return players.contains(uuid);
+    }
+
+    public void addPlayer(UUID uuid) {
+        if (!players.contains(uuid)) {
+            players.add(uuid);
+        }
+    }
+
+    public void removePlayer(UUID uuid) {
+        players.remove(uuid);
+    }
+
+    public int getPlayerCount() {
+        return players.size();
+    }
+
+    public boolean isEmpty() {
+        return players.isEmpty();
+    }
+
+    public String getTuningJson() {
+        return tuningJson;
+    }
+
+    public void setTuningJson(String tuningJson) {
+        this.tuningJson = tuningJson;
+    }
+
+    public static boolean isValidTeamName(String name) {
+        if (name == null) return false;
+        String trimmed = name.trim();
+        if (trimmed.isEmpty() || trimmed.length() > 32) return false;
+        // alphanumeric + underscore + hyphen
+        return trimmed.matches("[A-Za-z0-9_\\-]+");
+    }
+
+    @Override
+    public int compareTo(Team other) {
+        if (other == null) return 1;
+        return this.name.compareToIgnoreCase(other.name);
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof Team)) return false;
+        return id == ((Team) o).id;
+    }
+
+    @Override
+    public int hashCode() {
+        return Integer.hashCode(id);
+    }
+}

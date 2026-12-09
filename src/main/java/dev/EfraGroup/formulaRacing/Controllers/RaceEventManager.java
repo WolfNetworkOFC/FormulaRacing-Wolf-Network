@@ -712,7 +712,6 @@ public class RaceEventManager {
             return event;
         }
     }
-
     public Optional<Events> getEventByName(String eventName) {
         return Optional.ofNullable(
             (Events) this.eventsByName.get(eventName.toLowerCase())

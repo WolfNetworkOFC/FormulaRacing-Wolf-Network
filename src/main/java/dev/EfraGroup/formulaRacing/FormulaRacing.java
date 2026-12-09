@@ -51,6 +51,8 @@ import dev.EfraGroup.formulaRacing.Participant.Driver;
 import dev.EfraGroup.formulaRacing.Participant.DriverLookup;
 import dev.EfraGroup.formulaRacing.Round.RoundType;
 import dev.EfraGroup.formulaRacing.Round.Rounds;
+import dev.EfraGroup.formulaRacing.team.Team;
+import dev.EfraGroup.formulaRacing.team.TeamManager;
 import dev.EfraGroup.formulaRacing.TimeTrial.TimeTrialController;
 import dev.EfraGroup.formulaRacing.TimeTrial.Timing.WolfTimingService;
 import dev.EfraGroup.formulaRacing.TVCamera.TVCameraController;
@@ -196,6 +198,7 @@ public final class FormulaRacing extends JavaPlugin implements Listener {
     private ApiManager apiManager;
     private GimmickManager gimmickManager;
     private LeagueManager leagueManager;
+    private TeamManager teamManager;
     private dev.EfraGroup.formulaRacing.League.Hologram.LeagueHologramService leagueHologramService;
     private WeatherManager weatherManager;
     private LightningRodListener lightningRodListener;
@@ -294,6 +297,14 @@ public final class FormulaRacing extends JavaPlugin implements Listener {
             this.leagueManager = new LeagueManager(this);
         }
         return this.leagueManager;
+    }
+
+    public TeamManager getTeamManager() {
+        if (this.teamManager == null) {
+            this.teamManager = new TeamManager(this);
+            this.teamManager.initialize();
+        }
+        return this.teamManager;
     }
 
     private void registerDynamicLeagueCommands() {
@@ -466,6 +477,8 @@ public final class FormulaRacing extends JavaPlugin implements Listener {
             this.aiRacingLineManager.initialize();
             this.leagueManager = new LeagueManager(this);
             this.registerDynamicLeagueCommands();
+            this.teamManager = new TeamManager(this);
+            this.teamManager.initialize();
             this.apiManager = new ApiManager(this);
             this.apiManager.init();
             this.gimmickManager = new GimmickManager(this);
@@ -619,6 +632,9 @@ public final class FormulaRacing extends JavaPlugin implements Listener {
         // LOADED/STARTING/RACING on the next start — send it back to SETUP. This has to run
         // BEFORE the database connection is closed below (the write is synchronous on purpose,
         // async writes can be lost during shutdown). Heats that already finished are left alone.
+        if (this.teamManager != null) {
+            this.teamManager.unload();
+        }
         if (this.raceEventManager != null) {
             try {
                 this.raceEventManager.prepareForShutdown();
@@ -884,6 +900,7 @@ public final class FormulaRacing extends JavaPlugin implements Listener {
             this.commandManager.registerCommand(new EventCommand(this));
             this.commandManager.registerCommand(new RoundCommand(this));
             this.commandManager.registerCommand(new HeatCommand(this));
+            this.commandManager.registerCommand(new TeamCommand(this));
             this.commandManager.registerCommand(new TrackCommand(this));
             this.commandManager.registerCommand(new SettingsCommand(this));
             this.commandManager.registerCommand(new LanguageCommand(this));
@@ -2359,6 +2376,14 @@ public final class FormulaRacing extends JavaPlugin implements Listener {
                           })
                           .toList();
             }
+        );
+        this.commandManager.getCommandCompletions().registerCompletion(
+            "teams",
+            c -> this.getTeamManager().getAllTeams().stream().map(Team::getName).toList()
+        );
+        this.commandManager.getCommandCompletions().registerCompletion(
+            "teamplayers",
+            c -> Bukkit.getOnlinePlayers().stream().map(Player::getName).toList()
         );
     }
 

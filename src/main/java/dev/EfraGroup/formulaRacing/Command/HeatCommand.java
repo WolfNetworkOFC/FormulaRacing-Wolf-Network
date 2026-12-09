@@ -19,7 +19,9 @@ import dev.EfraGroup.formulaRacing.Heat.GimmickManager;
 import dev.EfraGroup.formulaRacing.Heat.GimmickSchedule;
 import dev.EfraGroup.formulaRacing.Heat.HeatCodes;
 import dev.EfraGroup.formulaRacing.Heat.HeatConfig;
+import dev.EfraGroup.formulaRacing.Heat.DriverSwapHandler;
 import dev.EfraGroup.formulaRacing.Heat.HeatState;
+import dev.EfraGroup.formulaRacing.team.Team;
 import dev.EfraGroup.formulaRacing.Heat.Heats;
 import dev.EfraGroup.formulaRacing.Loneliness.DeltaGhostingController;
 import dev.EfraGroup.formulaRacing.Participant.Driver;
@@ -1008,6 +1010,83 @@ public class HeatCommand extends BaseCommand {
         boolean allFinished = heat.getDrivers().values().stream().allMatch(d -> d.isFinished() || d.isDnf());
         if (allFinished && heat.getHeatState() == HeatState.RACING) {
             SchedulerHelper.runTask(this.plugin, (Runnable) heat::finishHeat);
+        }
+    }
+
+    @Subcommand("set boatSwitching|boatswitching")
+    @CommandCompletion("@heat true|false")
+    @CommandPermission("formularacing.admin")
+    public void onSetBoatSwitching(CommandSender sender, Heats heat, boolean val) {
+        heat = this.resolveHeat(sender, heat);
+        if (heat == null) {
+            sender.sendMessage(ChatColor.RED + "✗ Nenhum heat selecionado ou ativo!");
+            return;
+        }
+        if (heat.getHeatState() != HeatState.SETUP && heat.getHeatState() != HeatState.LOADED) {
+            sender.sendMessage(ChatColor.RED + "✗ Boat switching só pode ser alterado em SETUP/LOADED.");
+            return;
+        }
+        if (val && !heat.getTeamEntries().isEmpty()) {
+            // already has teams; allow toggle on
+        }
+        heat.setBoatSwitching(val);
+        sender.sendMessage("§a[Config] Boat Switching " + (val ? "§2ATIVADO" : "§cDESATIVADO") + " §apara o heat §f" + heat.getId());
+    }
+
+    @Subcommand("add team")
+    @CommandCompletion("@heat @teams")
+    @CommandPermission("formularacing.admin")
+    public void onAddTeam(CommandSender sender, Heats heat, String teamName) {
+        heat = this.resolveHeat(sender, heat);
+        if (heat == null) {
+            sender.sendMessage(ChatColor.RED + "✗ Nenhum heat selecionado ou ativo!");
+            return;
+        }
+        if (!heat.isBoatSwitchingEnabled()) {
+            sender.sendMessage(ChatColor.RED + "✗ Boat switching desativado neste heat. Use /heat set boatSwitching true.");
+            return;
+        }
+        Team team = this.plugin.getTeamManager().getTeam(teamName);
+        if (team == null) {
+            sender.sendMessage(ChatColor.RED + "✗ Equipe não encontrada: " + teamName);
+            return;
+        }
+        if (heat.addTeamToHeat(team, heat.getDrivers().size())) {
+            sender.sendMessage(ChatColor.GREEN + "✓ Equipe '" + team.getName() + "' adicionada ao heat " + heat.getId() + ".");
+        } else {
+            sender.sendMessage(ChatColor.RED + "✗ Falha ao adicionar equipe (já presente ou sem membros online).");
+        }
+    }
+
+    @Subcommand("delete team|remove team")
+    @CommandCompletion("@heat @teams")
+    @CommandPermission("formularacing.admin")
+    public void onDeleteTeam(CommandSender sender, Heats heat, String teamName) {
+        heat = this.resolveHeat(sender, heat);
+        if (heat == null) {
+            sender.sendMessage(ChatColor.RED + "✗ Nenhum heat selecionado ou ativo!");
+            return;
+        }
+        Team team = this.plugin.getTeamManager().getTeam(teamName);
+        if (team == null) {
+            sender.sendMessage(ChatColor.RED + "✗ Equipe não encontrada: " + teamName);
+            return;
+        }
+        if (heat.removeTeamFromHeat(team.getId())) {
+            sender.sendMessage(ChatColor.GREEN + "✓ Equipe '" + team.getName() + "' removida do heat " + heat.getId() + ".");
+        } else {
+            sender.sendMessage(ChatColor.RED + "✗ Equipe não estava neste heat.");
+        }
+    }
+
+    @Subcommand("swap")
+    @Description("Offline driver replacement (boat switching)")
+    @CommandPermission("formularacing.heat.driver.swap")
+    public void onSwap(Player player) {
+        if (DriverSwapHandler.handleOfflineReplacement(player)) {
+            player.sendMessage(ChatColor.GREEN + "✓ Swap realizado.");
+        } else {
+            player.sendMessage(ChatColor.RED + "✗ Swap não disponível (verifique permissões/estado).");
         }
     }
 
