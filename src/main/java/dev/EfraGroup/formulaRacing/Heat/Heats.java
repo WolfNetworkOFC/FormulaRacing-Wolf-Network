@@ -809,6 +809,30 @@ public class Heats {
 
             this.setHeatState(HeatState.LOADED);
 
+            // On load: start the event (so spectators see the countdown/live state)
+            // and put every team member who is NOT the active driver into spectator
+            // mode for this event. Active drivers keep racing normally. On a driver
+            // swap, DriverSwapHandler flips this (outgoing → spectator, incoming →
+            // stops spectating).
+            if (this.round != null && this.round.getEvent() != null) {
+                Events loadEvent = this.round.getEvent();
+                loadEvent.ensureRunning(this.round);
+                if (this.plugin.getSpectatorManager() != null) {
+                    for (TeamHeatEntry entry : this.teamEntries.values()) {
+                        dev.EfraGroup.formulaRacing.team.Team teamObj =
+                            this.plugin.getTeamManager() != null ? this.plugin.getTeamManager().getTeam(entry.getTeamId()) : null;
+                        if (teamObj == null) continue;
+                        for (UUID member : teamObj.getPlayers()) {
+                            if (member.equals(entry.getActiveDriverUUID())) continue;
+                            Player memberPlayer = Bukkit.getPlayer(member);
+                            if (memberPlayer != null && memberPlayer.isOnline()) {
+                                this.plugin.getSpectatorManager().addSpectator(memberPlayer, loadEvent);
+                            }
+                        }
+                    }
+                }
+            }
+
             // Spawn AI opponents as soon as the heat is loaded so they appear on the grid.
             if (this.plugin != null && this.plugin.getAIOpponentManager() != null) {
                 this.plugin.getAIOpponentManager().startAIForHeat(this);

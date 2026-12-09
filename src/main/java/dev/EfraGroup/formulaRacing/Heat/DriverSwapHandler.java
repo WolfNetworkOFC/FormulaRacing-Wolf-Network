@@ -340,6 +340,17 @@ public class DriverSwapHandler {
         plugin.getPitStopManager().markDriverSwapped(newDriverUUID, entry.getCurrentLap());
         plugin.getPitStopManager().transferPitState(oldDriverUUID, newDriverUUID);
 
+        // Spectator flip: the incoming driver stops spectating (he's driving now);
+        // the outgoing driver starts spectating the event.
+        try {
+            if (plugin.getSpectatorManager() != null) {
+                if (newPlayer != null) plugin.getSpectatorManager().removeSpectator(newPlayer);
+                if (oldPlayer != null && heat.getRound() != null && heat.getRound().getEvent() != null) {
+                    plugin.getSpectatorManager().addSpectator(oldPlayer, heat.getRound().getEvent());
+                }
+            }
+        } catch (Exception ignored) {}
+
         // messages
         String oldName = (oldPlayer != null) ? oldPlayer.getName() : oldDriverUUID.toString();
         String newName = (newPlayer != null) ? newPlayer.getName() : newDriverUUID.toString();
