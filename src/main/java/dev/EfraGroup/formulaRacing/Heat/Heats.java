@@ -11,6 +11,7 @@ import dev.EfraGroup.formulaRacing.Heat.Logic.PracticeSession;
 import dev.EfraGroup.formulaRacing.Heat.Logic.QualifyingSession;
 import dev.EfraGroup.formulaRacing.Heat.Logic.RaceSession;
 import dev.EfraGroup.formulaRacing.Loneliness.DeltaGhostingController;
+import dev.EfraGroup.formulaRacing.Participant.Driver;
 import dev.EfraGroup.formulaRacing.team.Team;
 import dev.EfraGroup.formulaRacing.RegionBox;
 import dev.EfraGroup.formulaRacing.Round.RoundType;

@@ -90,7 +90,7 @@ public class DriverSwapHandler {
         Heats heat = plugin.getDriverLookup().getHeat(requester.getUniqueId());
         // requester may not be registered as driver; find heat via team membership
         if (heat == null) {
-            for (Events ev : plugin.getRaceEventManager().getActiveEvents().values()) {
+            for (Events ev : plugin.getRaceEventManager().getActiveEvents()) {
                 if (ev == null || ev.getSchedule() == null) continue;
                 for (Rounds r : ev.getSchedule().getRounds().values()) {
                     if (r == null) continue;

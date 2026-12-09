@@ -712,11 +712,6 @@ public class RaceEventManager {
             return event;
         }
     }
-
-    public Map<Integer, Events> getActiveEvents() {
-        return this.activeEvents;
-    }
-
     public Optional<Events> getEventByName(String eventName) {
         return Optional.ofNullable(
             (Events) this.eventsByName.get(eventName.toLowerCase())
