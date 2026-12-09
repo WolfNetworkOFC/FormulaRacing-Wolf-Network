@@ -597,10 +597,16 @@ public class RaceCheckpointListener implements Listener {
             }
 
             if (heat.getHeatState() == HeatState.RACING) {
+                // Timed/endurance heats: NEVER finish by lap count — the clock +
+                // leader-started final lap (Heats.handleEnduranceFinalLap) decide.
+                // Laps/checkpoints/fastest-lap/delta above still run normally so
+                // distance covered (the endurance essence) is fully tracked.
+                boolean timedHeat = heat.getHeatConfig() != null
+                    && heat.getHeatConfig().isTimeBased();
                 int completedLaps = driver.getLaps().size();
                 int totalLaps =
                     heat.getTotalLaps() != null ? heat.getTotalLaps() : 0;
-                if (totalLaps > 0 && completedLaps >= totalLaps) {
+                if (!timedHeat && totalLaps > 0 && completedLaps >= totalLaps) {
                     this.handleDriverFinished(driver, heat, player);
                     return;
                 }
