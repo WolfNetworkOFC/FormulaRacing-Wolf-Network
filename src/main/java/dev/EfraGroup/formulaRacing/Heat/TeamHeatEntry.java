@@ -130,6 +130,10 @@ public class TeamHeatEntry {
         return lastSwapLap;
     }
 
+    public void setLastSwapLap(int lastSwapLap) {
+        this.lastSwapLap = lastSwapLap;
+    }
+
     public boolean hasSwappedThisLap() {
         return lastSwapLap == currentLap && currentLap > 0;
     }

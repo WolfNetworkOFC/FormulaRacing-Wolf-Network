@@ -16,7 +16,7 @@ public class DriverSwapListener implements Listener {
         if (!clicker.isSneaking()) return;
         if (target.getVehicle() == null) return;
 
-        if (DriverSwapHandler.handleSwap(clicker, target)) {
+        if (DriverSwapHandler.handleRightClickSwap(clicker, target)) {
             event.setCancelled(true);
         }
     }

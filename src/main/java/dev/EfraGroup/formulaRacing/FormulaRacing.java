@@ -50,6 +50,7 @@ import dev.EfraGroup.formulaRacing.PlaceHolder.PlaceholderRegister;
 import dev.EfraGroup.formulaRacing.Participant.Driver;
 import dev.EfraGroup.formulaRacing.Participant.DriverLookup;
 import dev.EfraGroup.formulaRacing.Round.RoundType;
+import dev.EfraGroup.formulaRacing.Round.Rounds;
 import dev.EfraGroup.formulaRacing.team.Team;
 import dev.EfraGroup.formulaRacing.team.TeamManager;
 import dev.EfraGroup.formulaRacing.TimeTrial.TimeTrialController;
@@ -2384,6 +2385,10 @@ public final class FormulaRacing extends JavaPlugin implements Listener {
             "teamplayers",
             c -> Bukkit.getOnlinePlayers().stream().map(Player::getName).toList()
         );
+    }
+
+    public DrsManager getDRS() {
+        return this.drsManager;
     }
 
     public PTPManager getPTP() {
