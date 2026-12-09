@@ -2373,6 +2373,8 @@ public final class FormulaRacing extends JavaPlugin implements Listener {
                                   h.getHeatNumber()
                               );
                           })
+                          .toList();
+            }
         );
         this.commandManager.getCommandCompletions().registerCompletion(
             "teams",
@@ -2380,10 +2382,7 @@ public final class FormulaRacing extends JavaPlugin implements Listener {
         );
         this.commandManager.getCommandCompletions().registerCompletion(
             "teamplayers",
-            c -> {
-                // best effort: all online players
-                return Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
-            }
+            c -> Bukkit.getOnlinePlayers().stream().map(Player::getName).toList()
         );
     }
 
