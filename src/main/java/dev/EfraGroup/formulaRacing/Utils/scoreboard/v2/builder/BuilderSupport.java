@@ -1,6 +1,7 @@
 package dev.EfraGroup.formulaRacing.Utils.scoreboard.v2.builder;
 
 import dev.EfraGroup.formulaRacing.FormulaRacing;
+import dev.EfraGroup.formulaRacing.Heat.HeatState;
 import dev.EfraGroup.formulaRacing.Heat.Heats;
 import dev.EfraGroup.formulaRacing.Heat.TeamHeatEntry;
 import dev.EfraGroup.formulaRacing.Heat.Lap;
