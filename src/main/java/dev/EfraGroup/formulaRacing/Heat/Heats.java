@@ -89,6 +89,7 @@ public class Heats {
     private double drsdownpower;
     private boolean realistc;
     private boolean reversegrid;
+    private int reversegridPercentage = 0;
     private double pushtopasspower;
     private FRTask sessionTask;
     private boolean configDirty = false;
@@ -182,6 +183,7 @@ public class Heats {
 
     public void markConfigDirty() {
         this.configDirty = true;
+        this.saveConfigIfDirty();
     }
 
     public void saveConfigIfDirty() {
@@ -233,6 +235,15 @@ public class Heats {
 
     public void setreversegrid(boolean reversegrid) {
         this.reversegrid = reversegrid;
+        this.markConfigDirty();
+    }
+
+    public int getReversegridPercentage() {
+        return this.reversegridPercentage;
+    }
+
+    public void setReversegridPercentage(int reversegridPercentage) {
+        this.reversegridPercentage = reversegridPercentage;
         this.markConfigDirty();
     }
 
@@ -444,6 +455,7 @@ public class Heats {
 
     public void setCollisionMode(CollisionMode collisionMode) {
         this.collisionMode = collisionMode;
+        this.markConfigDirty();
     }
 
     public CollisionMode getCollisionMode() {
@@ -2696,101 +2708,64 @@ public class Heats {
 
     public void reverseGrid(int percentage) {
         if (
-            this.heatState == HeatState.SETUP ||
-            this.heatState == HeatState.LOADED
+            this.heatState != HeatState.SETUP &&
+            this.heatState != HeatState.LOADED
         ) {
-            List<Driver> driversToReverse = new ArrayList(this.startPositions);
-            int totalToReverse = Math.min(
-                (driversToReverse.size() * percentage) / 100,
-                driversToReverse.size()
-            );
-            if (totalToReverse > 1) {
-                List<Driver> subList = driversToReverse.subList(
-                    0,
-                    totalToReverse
-                );
-                List<Integer> originalPositions = subList
-                    .stream()
-                    .map(Driver::getStartPosition)
-                    .toList();
-                Collections.reverse(subList);
-
-                for (int i = 0; i < subList.size(); ++i) {
-                    Driver d = (Driver) subList.get(i);
-                    int newStartPos = (Integer) originalPositions.get(i);
-                    d.setStartPosition(newStartPos);
-                    d.setPosition(newStartPos);
-                }
-
-                this.reorderGrid();
-                if (
-                    this.plugin != null &&
-                    this.id > 0 &&
-                    this.plugin.getRaceEventManager() != null
-                ) {
-                    Map<UUID, Integer> positions = new HashMap();
-
-                    for (Driver d : this.drivers.values()) {
-                        positions.put(d.getUuid(), d.getStartPosition());
-                    }
-
-                    this.plugin.getRaceEventManager()
-                        .getDatabaseManager()
-                        .updateHeatGridPositions(this.id, positions);
-                }
-            }
-        }
-    }
-
-    public void reverseFullGrid() {
-        if (this.heatState != HeatState.SETUP && this.heatState != HeatState.LOADED) {
             return;
         }
-        this.originalPositions.clear();
-        for (Driver driver : this.startPositions) {
-            this.originalPositions.put(driver.getId(), driver.getStartPosition());
+        int clamped = Math.max(0, Math.min(100, percentage));
+        int reverseSize = Math.min(
+            (this.startPositions.size() * clamped) / 100,
+            this.startPositions.size()
+        );
+        if (reverseSize == 0) {
+            return;
         }
-        List<Driver> reversed = new ArrayList<>(this.startPositions);
-        Collections.reverse(reversed);
-        for (int i = 0; i < reversed.size(); i++) {
-            Driver driver = reversed.get(i);
-            int newPos = i + 1;
+        this.reversegridPercentage = clamped;
+        this.reversegrid = clamped > 0;
+        this.markConfigDirty();
+        for (Driver driver : new ArrayList<>(this.startPositions)) {
+            int driverPos = driver.getStartPosition();
+            if (driverPos > reverseSize) {
+                break;
+            }
+            int newPos = reverseSize - (driverPos - 1);
             driver.setStartPosition(newPos);
             driver.setPosition(newPos);
         }
-        this.startPositions = reversed;
-        this.reorderGrid();
-        this.gridReversed = true;
-        if (this.plugin != null && this.id > 0 && this.plugin.getRaceEventManager() != null) {
+        this.startPositions.sort(Comparator.comparingInt(Driver::getStartPosition));
+        if (this.livePositions != null) {
+            this.livePositions.sort(Comparator.comparingInt(Driver::getPosition));
+        }
+        if (
+            this.plugin != null &&
+            this.id > 0 &&
+            this.plugin.getRaceEventManager() != null
+        ) {
             Map<UUID, Integer> positions = new HashMap<>();
             for (Driver d : this.drivers.values()) {
                 positions.put(d.getUuid(), d.getStartPosition());
             }
-            this.plugin.getRaceEventManager().getDatabaseManager().updateHeatGridPositions(this.id, positions);
+            this.plugin.getRaceEventManager()
+                .getDatabaseManager()
+                .updateHeatGridPositions(this.id, positions);
         }
     }
 
+    /** @deprecated Use reverseGrid(100). Kept for internal compat. */
+    @Deprecated
+    public void reverseFullGrid() {
+        this.reverseGrid(100);
+    }
+
+    /** @deprecated Use reverseGrid(0) / re-apply a percentage. Kept for internal compat. */
+    @Deprecated
     public void restoreOriginalGrid() {
-        if (!this.gridReversed || this.originalPositions.isEmpty()) {
-            return;
-        }
-        for (Driver driver : this.drivers.values()) {
-            Integer origPos = this.originalPositions.get(driver.getId());
-            if (origPos != null) {
-                driver.setStartPosition(origPos);
-                driver.setPosition(origPos);
-            }
-        }
-        this.originalPositions.clear();
+        this.reversegrid = false;
+        this.reversegridPercentage = 0;
         this.gridReversed = false;
-        this.reorderGrid();
-        if (this.plugin != null && this.id > 0 && this.plugin.getRaceEventManager() != null) {
-            Map<UUID, Integer> positions = new HashMap<>();
-            for (Driver d : this.drivers.values()) {
-                positions.put(d.getUuid(), d.getStartPosition());
-            }
-            this.plugin.getRaceEventManager().getDatabaseManager().updateHeatGridPositions(this.id, positions);
-        }
+        this.originalPositions.clear();
+        this.markConfigDirty();
     }
 
     public boolean isGridReversed() {
