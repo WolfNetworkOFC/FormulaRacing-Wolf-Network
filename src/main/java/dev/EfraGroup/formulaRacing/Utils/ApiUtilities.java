@@ -29,8 +29,18 @@ public class ApiUtilities {
 
     public static Integer parseDurationToMillis(String duration) {
         if (duration != null && !duration.isEmpty()) {
+            String normalized = duration.trim().toLowerCase();
+            // Plain number = seconds (e.g. "120" -> 120s), matching /heat set timelimit <seconds>
+            if (normalized.matches("\\d+")) {
+                try {
+                    long secs = Long.parseLong(normalized);
+                    return secs > 0 ? (int) (secs * 1000L) : null;
+                } catch (NumberFormatException ignored) {
+                    return null;
+                }
+            }
             Pattern pattern = Pattern.compile("(\\d+)([hms])");
-            Matcher matcher = pattern.matcher(duration.toLowerCase());
+            Matcher matcher = pattern.matcher(normalized);
             int totalMillis = 0;
 
             while(matcher.find()) {

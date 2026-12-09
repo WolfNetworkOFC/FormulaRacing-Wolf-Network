@@ -1661,6 +1661,30 @@ public class Heats {
         }
     }
 
+    /**
+     * Per-driver session clock (TimingSystem parity): each driver gets the full
+     * timeLimit measured from THEIR OWN startTime, not from the heat start.
+     * Used for qualifying/endurance time checks per driver.
+     *
+     * @return remaining ms for this driver, Long.MAX_VALUE if no limit,
+     *         -1 if the driver hasn't started yet (no startTime)
+     */
+    public long getDriverTimeRemaining(dev.EfraGroup.formulaRacing.Participant.Driver driver) {
+        if (driver == null) return Long.MAX_VALUE;
+        if (this.timeLimit == null || this.timeLimit <= 0) return Long.MAX_VALUE;
+        Long start = driver.getStartTime();
+        if (start == null) return -1L;
+        long limitMs = (long) this.timeLimit * 1000L;
+        long elapsed = System.currentTimeMillis() - start;
+        return Math.max(0L, limitMs - elapsed);
+    }
+
+    /** True if this driver's personal clock has run out (TimingSystem's timeIsOver). */
+    public boolean isDriverTimeOver(dev.EfraGroup.formulaRacing.Participant.Driver driver) {
+        long remaining = getDriverTimeRemaining(driver);
+        return remaining == 0L;
+    }
+
     /** @deprecated */
     @Deprecated
     public long getPracticeTimeRemaining() {
