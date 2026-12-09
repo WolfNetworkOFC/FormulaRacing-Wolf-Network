@@ -29,6 +29,7 @@ public class Driver {
     private Lap currentLap;
     private int checkpointsReached;
     private DriverState state;
+    private boolean offline = false;
     private boolean hasDrsPermission;
     private BossBar drsBossBar;
     private boolean hasdrs;
@@ -303,8 +304,12 @@ public class Driver {
 
     }
 
-    public boolean isRacing() {
-        return this.state.isRacing();
+    public boolean isOffline() {
+        return this.offline;
+    }
+
+    public void setOffline(boolean offline) {
+        this.offline = offline;
     }
 
     public String getCachedDelta() {

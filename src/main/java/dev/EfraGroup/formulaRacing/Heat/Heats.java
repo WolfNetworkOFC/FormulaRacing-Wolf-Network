@@ -1139,8 +1139,15 @@ public class Heats {
     }
 
     public void finishHeat(boolean teleportToSpawn) {
+        // Mark offline (never-reconnected) drivers as DNF so the race can finish
+        if (this.heatState == HeatState.RACING) {
+            for (Driver drv : new java.util.ArrayList<>(this.drivers.values())) {
+                if (drv != null && !drv.isFinished() && !drv.isDnf() && org.bukkit.Bukkit.getPlayer(drv.getUuid()) == null) {
+                    drv.setDnf(true);
+                }
+            }
+        }
         // Delta ghosting: zera os pares registrados deste heat (os pilotos
-        // saem/ficam finished e a visibilidade é reconciliada em seguida).
         DeltaGhostingController.clearDeltaGhosts(this);
         // DRS: stop this heat's polling loop and restore/clear its state
         // (active boost, arming, boss bars) right away.
@@ -1879,15 +1886,37 @@ public class Heats {
                         }
                     }
                 } else {
-                    this.plugin.getDebugManager().logRaceSystem(
-                        "Player " +
-                            player.getName() +
-                            " tried to join during RACING/STARTING. Blocked."
-                    );
-                    player.sendMessage(
-                        String.valueOf(ChatColor.RED) +
-                            "⚠ You cannot join a race that is already in progress!"
-                    );
+                    if (this.drivers.containsKey(player.getUniqueId())) {
+                        // Reattach (rejoin) path for kept-offline drivers
+                        Driver d = this.drivers.get(player.getUniqueId());
+                        if (d != null) d.setOffline(false);
+                        if (this.plugin.getRaceScoreboardManager() != null) {
+                            this.plugin.getRaceScoreboardManager().addPlayer(player, this);
+                        }
+                        if (this.plugin.getRaceActionBarManager() != null) {
+                            this.plugin.getRaceActionBarManager().addPlayer(player, this);
+                        }
+                        this.stopTimeTrialTimer(player);
+                        this.plugin.getHotbarController().giveHeatHotbar(player, this);
+                        if (this.plugin.getPacketSender() != null) {
+                            this.plugin.getPacketSender().applyBoatUtilsToPlayer(player, this.trackNameWS);
+                            this.applyCollisionModeToPlayer(player);
+                        }
+                        player.sendMessage(
+                            String.valueOf(ChatColor.GREEN) +
+                                "✓ Você reconectou à corrida!"
+                        );
+                    } else {
+                        this.plugin.getDebugManager().logRaceSystem(
+                            "Player " +
+                                player.getName() +
+                                " tried to join during RACING/STARTING. Blocked."
+                        );
+                        player.sendMessage(
+                            String.valueOf(ChatColor.RED) +
+                                "⚠ You cannot join a race that is already in progress!"
+                        );
+                    }
                 }
             }
         }
