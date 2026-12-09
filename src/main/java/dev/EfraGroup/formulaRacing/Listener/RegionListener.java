@@ -185,11 +185,17 @@ public class RegionListener implements Listener {
     }
 
     private void loadRegions() {
-        Map<String, List<DatabaseManager.RegionData>> newRegions = new HashMap();
+        this.applyRegions(this.database.getAllRegions());
+    }
 
-        for(DatabaseManager.RegionData r : this.database.getAllRegions()) {
-            String world = r.getWorld().toLowerCase();
-            ((List)newRegions.computeIfAbsent(world, (k) -> new ArrayList())).add(r);
+    /** Single source of truth: rebuild the per-world lists AND the chunk index. */
+    private void applyRegions(List<DatabaseManager.RegionData> allRegions) {
+        Map<String, List<DatabaseManager.RegionData>> newRegions = new HashMap();
+        if (allRegions != null) {
+            for (DatabaseManager.RegionData r : allRegions) {
+                String world = r.getWorld().toLowerCase();
+                ((List) newRegions.computeIfAbsent(world, (k) -> new ArrayList())).add(r);
+            }
         }
 
         // Build the per-chunk spatial index so the hot path only tests regions
@@ -1604,15 +1610,7 @@ public class RegionListener implements Listener {
     private void startRegionLoader() {
         this.regionLoaderTask = SchedulerHelper.runAsyncTimer(this.plugin, () -> {
             List<DatabaseManager.RegionData> allRegions = database.getAllRegions();
-            SchedulerHelper.runTask(plugin, () -> {
-                Map<String, List<DatabaseManager.RegionData>> newRegionsMap = new HashMap<>();
-                for (DatabaseManager.RegionData r : allRegions) {
-                    String world = r.getWorld().toLowerCase();
-                    newRegionsMap.computeIfAbsent(world, k -> new ArrayList<>()).add(r);
-                }
-                regions.clear();
-                regions.putAll(newRegionsMap);
-            });
+            SchedulerHelper.runTask(plugin, () -> this.applyRegions(allRegions));
         }, 0L, 1200L);
     }
 
