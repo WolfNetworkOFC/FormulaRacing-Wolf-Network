@@ -1914,6 +1914,11 @@ public class HeatCommand extends BaseCommand {
             return;
         }
 
+        if (targetHeat.getHeatState() != HeatState.SETUP && targetHeat.getHeatState() != HeatState.LOADED) {
+            sender.sendMessage(ChatColor.RED + "O heat deve estar em SETUP ou LOADED para reordenar o grid!");
+            return;
+        }
+
         List<UUID> sortedDrivers = new ArrayList<>(
             targetHeat.getDrivers().keySet()
         );
@@ -2011,10 +2016,7 @@ public class HeatCommand extends BaseCommand {
         sender.sendMessage(ChatColor.GOLD + "═══════════════════════════════");
 
         // 4. Se o Heat já estiver carregado, reordena fisicamente os barcos/jogadores
-        if (
-            targetHeat.getHeatState() == HeatState.LOADED ||
-            targetHeat.getHeatState() == HeatState.STARTING
-        ) {
+        if (targetHeat.getHeatState() == HeatState.LOADED) {
             targetHeat.reorderGrid();
             sender.sendMessage(
                 ChatColor.GREEN + "✓ Pilotos re-posicionados no grid!"
