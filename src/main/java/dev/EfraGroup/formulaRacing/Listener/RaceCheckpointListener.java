@@ -892,6 +892,9 @@ public class RaceCheckpointListener implements Listener {
             }
 
             if (sessionState == HeatState.RACING) {
+                // teleportToSpectatorArea ejects the player from the boat BEFORE
+                // teleporting (Bukkit silently no-ops a teleport while the player
+                // is inside a vehicle, which is why finish teleports silently failed).
                 boolean teleported = this.teleportToSpectatorArea(player, heat);
                 // Only delete the boat when the player was actually teleported to a
                 // podium/finish location. If no podium is configured, the player
@@ -984,30 +987,20 @@ public class RaceCheckpointListener implements Listener {
         if (trackNameWS != null) {
             DatabaseManager db = this.plugin.getDatabaseManager();
             Driver driver = heat.getDriver(player.getUniqueId());
+            Location target = null;
             if (driver != null) {
-                Location finishPosLoc = db.getTrackFinishPos(
-                    trackNameWS,
-                    driver.getPosition()
-                );
-                if (finishPosLoc != null) {
-                    SchedulerHelper.teleport(player, finishPosLoc);
-                    player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1.0F, 1.0F);
-                    String title = "§6§l#" + driver.getPosition() + " PLACE!";
-                    TitleHelper.sendThemedTitle(
-                        player,
-                        "&s&lRACE FINISHED",
-                        title,
-                        10,
-                        80,
-                        20
-                    );
-                    return true;
-                }
+                target = db.getTrackFinishPos(trackNameWS, driver.getPosition());
             }
-
-            Location finishAllLoc = db.getTrackFinishAll(trackNameWS);
-            if (finishAllLoc != null) {
-                SchedulerHelper.teleport(player, finishAllLoc);
+            if (target == null) {
+                target = db.getTrackFinishAll(trackNameWS);
+            }
+            if (target != null) {
+                // Eject from the boat FIRST: teleporting a player who is inside a
+                // vehicle silently fails (the vehicle keeps the player in place).
+                // recoverPlayerBoatState removes the boat + dismounts the player.
+                this.plugin.getAPI().recoverPlayerBoatState(player);
+                SchedulerHelper.teleport(player, target);
+                player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1.0F, 1.0F);
                 if (driver != null) {
                     String title = "§6§l#" + driver.getPosition() + " PLACE!";
                     TitleHelper.sendThemedTitle(
@@ -1019,12 +1012,7 @@ public class RaceCheckpointListener implements Listener {
                         20
                     );
                 }
-
-                this.plugin.sendMessage(
-                    player,
-                    "race_teleport_stand",
-                    new String[0]
-                );
+                this.plugin.sendMessage(player, "race_teleport_stand", new String[0]);
                 return true;
             }
         }
