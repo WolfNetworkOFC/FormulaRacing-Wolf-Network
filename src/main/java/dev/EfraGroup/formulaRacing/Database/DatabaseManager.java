@@ -160,6 +160,23 @@ public class DatabaseManager {
                     initDatabase(connection);
                     this.isDatabaseInitialized = true;
                 }
+                // Safety net: ensure team tables exist even if initDatabase
+                // aborted midway on legacy DBs (e.g. an ALTER failing before the
+                // CREATE TABLE statements run). IF NOT EXISTS makes this cheap.
+                try (Statement stmt = connection.createStatement()) {
+                    stmt.executeUpdate(
+                        "CREATE TABLE IF NOT EXISTS fr_teams (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, creatorUUID TEXT, dateCreated INTEGER, tuning TEXT)"
+                    );
+                    stmt.executeUpdate(
+                        "CREATE TABLE IF NOT EXISTS fr_team_players (teamId INTEGER NOT NULL, playerUUID TEXT NOT NULL, PRIMARY KEY(teamId, playerUUID))"
+                    );
+                    stmt.executeUpdate(
+                        "CREATE TABLE IF NOT EXISTS fr_team_heat_entries (id INTEGER PRIMARY KEY AUTOINCREMENT, heatId INTEGER NOT NULL, teamId INTEGER NOT NULL, activeDriverUUID TEXT, currentLap INTEGER DEFAULT 0, currentCheckpoint INTEGER DEFAULT 0, startPosition INTEGER DEFAULT 0, pits INTEGER DEFAULT 0, laps INTEGER DEFAULT 0, finished INTEGER DEFAULT 0, lastSwapLap INTEGER DEFAULT -1, startTime INTEGER, endTime INTEGER)"
+                    );
+                    stmt.executeUpdate(
+                        "CREATE TABLE IF NOT EXISTS fr_team_laps (id INTEGER PRIMARY KEY AUTOINCREMENT, teamHeatEntryId INTEGER NOT NULL, lapStart INTEGER, lapEnd INTEGER, pitted INTEGER NOT NULL DEFAULT 0)"
+                    );
+                } catch (SQLException ignored) {}
                 this.ensureTrackSchema(connection);
                 this.ensurePlayerTimeSchema(connection);
 
