@@ -950,6 +950,15 @@ public class Heats {
             if (this.round != null) {
                 startAction = () -> this.round.getSessionLogic().start(this);
             }
+            // Endurance/timed: only Final (Race) and Sprint Race rounds run the
+            // clock — TimeBasedRaceSession owns the final-lap rule. Other round
+            // types ignore isTimeBased entirely.
+            if (this.heatConfig != null && this.heatConfig.isTimeBased()
+                && this.round != null
+                && (this.round.getRoundType() == RoundType.FINAL
+                    || this.round.getRoundType() == RoundType.SPRINT_RACE)) {
+                startAction = () -> (new dev.EfraGroup.formulaRacing.Heat.Logic.TimeBasedRaceSession(this.plugin)).start(this);
+            }
 
             RaceCountdown countdown = new RaceCountdown(
                 this.plugin,
@@ -1227,28 +1236,38 @@ public class Heats {
 
         if (driver.isFinalLapActive()) {
             // This crossing completed the final lap — the driver is done.
+            // (The leader's crossing that STARTS the final lap doesn't hit this
+            // branch: finalLapActive is only set true by that very crossing, so
+            // the leader finishes on their NEXT crossing, like everyone else.)
             driver.setFinalLapActive(false);
             DriverFinishUtils.finishDriver(driver, this, this.plugin);
             this.updateLivePositions();
             if (this.drivers.values().stream().allMatch(d -> d.isFinished() || d.isDnf())) {
                 this.finishHeat();
             }
-        } else {
-            // First crossing after the flag: the lap starting now is the final lap.
-            driver.setFinalLapActive(true);
-            Player player = Bukkit.getPlayer(driver.getUuid());
-            if (player != null && player.isOnline()) {
-                String langCode = this.plugin.getDatabaseManager().getPlayerLanguage(player.getUniqueId());
-                TitleHelper.sendThemedTitle(player,
-                    this.plugin.getTranslation("endurance_final_lap_title", langCode, new String[0]),
-                    this.plugin.getTranslation("endurance_final_lap_subtitle", langCode, new String[0]),
-                    5, 40, 10);
+        } else if (driver.getPosition() == 1) {
+            // Only the LEADER crossing after the flag starts the final lap for
+            // everyone (F1/timed-race rule): time hits 0:00 stuck, the leader
+            // crosses the line, and only THEN the final lap begins for all.
+            config.setRaceFinishedForAll(true);
+            for (Driver d : this.drivers.values()) {
+                if (d.isFinished() || d.isDnf()) continue;
+                d.setFinalLapActive(true);
+                Player p = Bukkit.getPlayer(d.getUuid());
+                if (p != null && p.isOnline()) {
+                    String langCode = this.plugin.getDatabaseManager().getPlayerLanguage(p.getUniqueId());
+                    TitleHelper.sendThemedTitle(p,
+                        this.plugin.getTranslation("endurance_final_lap_title", langCode, new String[0]),
+                        this.plugin.getTranslation("endurance_final_lap_subtitle", langCode, new String[0]),
+                        5, 40, 10);
+                }
             }
             this.plugin.getDebugManager().logRaceSystem(
-                "[TIME-BASED] " + (player != null ? player.getName() : "AI:" + driver.getCustomName()) +
-                " is now on the FINAL lap (Heat " + this.id + ")"
+                "[TIME-BASED] Leader crossed after the flag — FINAL LAP started for all (Heat " + this.id + ")"
             );
         }
+        // Non-leaders crossing after the flag (before the leader): nothing — they
+        // keep racing normally until the leader's crossing starts the final lap.
     }
 
     public void finishHeat() {

@@ -372,6 +372,37 @@ public class RaceActionBarManager {
         int position = driver.getPosition();
         sb.append(this.getPositionColor(position)).append("P").append(position);
 
+        // Timed/endurance heats (Final/Sprint with isTimeBased): laps are
+        // meaningless — show the GLOBAL race clock instead (counting down, then
+        // stuck at 0:00 once the flag is out until the leader starts the final lap).
+        boolean timedHeat = heat.getHeatConfig() != null && heat.getHeatConfig().isTimeBased();
+        if (timedHeat) {
+            long remaining = heat.getSessionTimeRemaining();
+            sb.append(" &m| &e⏱ ").append(this.formatTimeShort(Math.max(0L, remaining)));
+            if (driver.isFinalLapActive()) {
+                sb.append(" &m| &vFINAL LAP");
+            }
+            // progress bar without meaningful totalLaps: show empty-track progress of current lap only
+            int totalCheckpointsTimed = this.getTrackCheckpointCount(heat.getTrackNameWS());
+            double lapProgress = 0.0;
+            if (totalCheckpointsTimed > 0 && driver.getCurrentLap() != null) {
+                lapProgress = (double) Math.min(driver.getCheckpointsReached(), totalCheckpointsTimed)
+                    / (double) totalCheckpointsTimed;
+            }
+            sb.append(" ").append(this.buildProgressBar(lapProgress, this.progressBarLength));
+            if (driver.getCurrentLap() != null) {
+                long lapElapsed = System.currentTimeMillis() - driver.getCurrentLap().getStartTime();
+                sb.append(" &m| &w⏱ ").append(this.formatLapTime(lapElapsed));
+                String delta = driver.getCachedDelta();
+                if (delta != null && !delta.isEmpty()) sb.append(delta);
+            }
+            if (heat.getTotalPits() > 0) {
+                int pitsRemaining = heat.getTotalPits() - driver.getPitstops();
+                sb.append(this.plugin.getTranslationUtil().getTranslated(viewer, "actionbar_info_pits", "{pits}", String.valueOf(Math.max(0, pitsRemaining))));
+            }
+            return sb.toString();
+        }
+
         int totalLaps = heat.getTotalLaps();
         int currentLap = driver.getCurrentLap() == null ? 0 : Math.min(totalLaps, driver.getLapCount() + 1);
         sb.append(" &m| ").append(this.plugin.getTranslationUtil().getTranslated(viewer, "actionbar_practice_lap", "{lap}", currentLap + "&m/" + "&x" + totalLaps));
