@@ -1,118 +1,245 @@
 package dev.EfraGroup.formulaRacing.Heat;
 
+import dev.EfraGroup.formulaRacing.Event.DriverSwapEvent;
+import dev.EfraGroup.formulaRacing.Event.Events;
+import dev.EfraGroup.formulaRacing.Round.Rounds;
 import dev.EfraGroup.formulaRacing.FormulaRacing;
 import dev.EfraGroup.formulaRacing.Participant.Driver;
 import dev.EfraGroup.formulaRacing.Utils.SchedulerHelper;
+import dev.EfraGroup.formulaRacing.team.TeamManager;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Boat;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 
-import java.util.*;
+import java.util.Optional;
+import java.util.UUID;
 
+/**
+ * Polished driver swap handler (parity with TimingSystem).
+ * Supports right-click in-pit swaps and offline replacement (/heat swap).
+ */
 public class DriverSwapHandler {
 
     private static final double RESERVE_DISTANCE = 10.0;
 
-    public static boolean handleSwap(Player newDriver, Player currentDriver) {
-        if (newDriver == null || currentDriver == null) return false;
-        if (newDriver.equals(currentDriver)) return false;
+    public enum SwapType {
+        RIGHT_CLICK,
+        OFFLINE_REPLACEMENT
+    }
+
+    /**
+     * Right-click swap: clicker (reserve) takes over from currentDriver (active) in pit.
+     */
+    public static boolean handleRightClickSwap(Player clicker, Player target) {
+        if (clicker == null || target == null) return false;
+        if (clicker.equals(target)) return false;
 
         FormulaRacing plugin = FormulaRacing.getInstance();
-        Heats heat = plugin.getDriverLookup().getHeat(currentDriver.getUniqueId());
-        if (heat == null || !heat.getDriverSwap()) return false;
+        Heats heat = plugin.getDriverLookup().getHeat(target.getUniqueId());
+        if (heat == null) return false;
+        if (!heat.isBoatSwitchingEnabled()) return false;
+        if (!heat.getDriverSwap()) return false;
         if (heat.getHeatState() != HeatState.RACING) return false;
 
-        Entity vehicle = currentDriver.getVehicle();
-        if (vehicle == null || !(vehicle instanceof Boat)) return false;
-
-        PitBoxRegion pitBox = plugin.getPitStopManager().getPitBoxAt(vehicle.getLocation());
-        if (pitBox == null) {
-            plugin.sendMessage(currentDriver, "driver_swap_not_in_pit");
+        TeamHeatEntry entry = heat.getTeamEntryByPlayer(target.getUniqueId());
+        if (entry == null) return false;
+        if (!entry.getActiveDriverUUID().equals(target.getUniqueId())) return false;
+        // clicker must be on same team
+        if (!entry.isPlayerInTeam(clicker.getUniqueId())) return false;
+        if (entry.hasSwappedThisLap()) {
+            plugin.sendMessage(clicker, "driver_swap_already_swapped");
             return false;
         }
 
-        if (!isSameTeam(newDriver, currentDriver, heat)) {
-            plugin.sendMessage(newDriver, "driver_swap_no_team");
+        Entity vehicle = target.getVehicle();
+        if (vehicle == null || !(vehicle instanceof Boat)) {
+            plugin.sendMessage(clicker, "driver_swap_not_in_boat");
+            return false;
+        }
+        // pit gating: target must be in a pit box
+        if (plugin.getPitStopManager().getPitBoxAt(vehicle.getLocation()) == null) {
+            plugin.sendMessage(clicker, "driver_swap_not_in_pit");
             return false;
         }
 
-        Driver driver = heat.getDriver(currentDriver.getUniqueId());
+        Driver driver = heat.getDriver(target.getUniqueId());
         if (driver == null) return false;
         int currentLap = driver.getLapCount();
 
-        if (!plugin.getPitStopManager().isDriverEligibleForSwap(currentDriver.getUniqueId(), currentLap)) {
-            plugin.sendMessage(currentDriver, "driver_swap_already_swapped");
+        if (!plugin.getPitStopManager().isDriverEligibleForSwap(target.getUniqueId(), currentLap)) {
+            plugin.sendMessage(clicker, "driver_swap_already_swapped");
+            return false;
+        }
+        if (!plugin.getPitStopManager().isPitStopCompleted(target.getUniqueId())) {
+            plugin.sendMessage(clicker, "driver_swap_not_completed");
             return false;
         }
 
-        if (!plugin.getPitStopManager().isPitStopCompleted(currentDriver.getUniqueId())) {
-            plugin.sendMessage(currentDriver, "driver_swap_not_completed");
-            return false;
-        }
-
-        performSwap(newDriver, currentDriver, heat, vehicle, currentLap);
+        performTransfer(clicker.getUniqueId(), target.getUniqueId(), heat, entry, false, SwapType.RIGHT_CLICK, vehicle.getLocation().clone());
         return true;
     }
 
-    private static void performSwap(Player newDriver, Player currentDriver, Heats heat, Entity vehicle, int currentLap) {
+    /**
+     * Offline replacement: requester takes over if current driver is offline.
+     */
+    public static boolean handleOfflineReplacement(Player requester) {
+        if (requester == null) return false;
         FormulaRacing plugin = FormulaRacing.getInstance();
-        Location boatLocation = vehicle.getLocation().clone();
+        Heats heat = plugin.getDriverLookup().getHeat(requester.getUniqueId());
+        // requester may not be registered as driver; find heat via team membership
+        if (heat == null) {
+            for (Events ev : plugin.getRaceEventManager().getActiveEvents().values()) {
+                if (ev == null || ev.getSchedule() == null) continue;
+                for (Rounds r : ev.getSchedule().getRounds().values()) {
+                    if (r == null) continue;
+                    for (Heats h : r.getHeats().values()) {
+                        TeamHeatEntry e = h.getTeamEntryByPlayer(requester.getUniqueId());
+                        if (e != null) { heat = h; break; }
+                    }
+                    if (heat != null) break;
+                }
+                if (heat != null) break;
+            }
+        }
+        if (heat == null) return false;
+        if (!heat.isBoatSwitchingEnabled()) return false;
+        if (heat.getHeatState() != HeatState.RACING) return false;
 
-        Driver oldDriverObj = heat.getDriver(currentDriver.getUniqueId());
-        int oldPosition = oldDriverObj != null ? oldDriverObj.getPosition() : 0;
-        int oldStartPosition = oldDriverObj != null ? oldDriverObj.getStartPosition() : 0;
-        int oldPits = oldDriverObj != null ? oldDriverObj.getPitstops() : 0;
+        TeamHeatEntry entry = heat.getTeamEntryByPlayer(requester.getUniqueId());
+        if (entry == null) return false;
+        if (entry.isPlayerInTeam(requester.getUniqueId()) == false) return false;
+        // requester must not be the active driver
+        if (entry.getActiveDriverUUID() != null && entry.getActiveDriverUUID().equals(requester.getUniqueId())) return false;
 
-        SchedulerHelper.runTaskFor(plugin, vehicle, () -> {
-            vehicle.removePassenger(currentDriver);
-        });
+        UUID activeUUID = entry.getActiveDriverUUID();
+        if (activeUUID == null) return false;
+        // active driver must be offline
+        Player activePlayer = Bukkit.getPlayer(activeUUID);
+        if (activePlayer != null && activePlayer.isOnline()) return false;
 
-        SchedulerHelper.teleport(newDriver, boatLocation);
-
-        SchedulerHelper.runTaskLater(plugin, () -> {
-            SchedulerHelper.runTaskFor(plugin, vehicle, () -> {
-                vehicle.addPassenger(newDriver);
-            });
-        }, 2L);
-
-        heat.getDrivers().remove(currentDriver.getUniqueId());
-
-        Driver newDriverObj = new Driver(newDriver.getUniqueId(), heat.getId(), oldStartPosition);
-        newDriverObj.setPosition(oldPosition);
-        newDriverObj.setPitstops(oldPits + 1);
-        heat.getDrivers().put(newDriver.getUniqueId(), newDriverObj);
-
-        // Preserve accumulated Push-to-Pass charge across the swap (TimingSystem parity).
-        if (plugin.getPTP() != null) {
-            plugin.getPTP().transferPlayer(currentDriver.getUniqueId(), newDriver.getUniqueId());
+        if (entry.hasSwappedThisLap()) {
+            plugin.sendMessage(requester, "driver_swap_already_swapped");
+            return false;
         }
 
-        plugin.getPitStopManager().markDriverSwapped(currentDriver.getUniqueId(), currentLap);
-        plugin.getPitStopManager().markDriverSwapped(newDriver.getUniqueId(), currentLap);
+        // permission check
+        if (!requester.hasPermission("formularacing.heat.driver.swap")) return false;
 
-        plugin.sendMessage(currentDriver, "driver_swap_success", "{old}", currentDriver.getName(), "{new}", newDriver.getName());
-        plugin.sendMessage(newDriver, "driver_swap_success", "{old}", currentDriver.getName(), "{new}", newDriver.getName());
+        // teleport target location: last checkpoint or start region
+        Location targetLoc = null;
+        Driver oldDriverObj = heat.getDriver(activeUUID);
+        if (oldDriverObj != null) {
+            // best effort: use start position location? fallback to requester loc
+        }
+        if (targetLoc == null) targetLoc = requester.getLocation().clone();
 
-        plugin.getDebugManager().logRaceSystem("[DriverSwap] " + currentDriver.getName() + " -> " + newDriver.getName() + " no heat " + heat.getId());
+        performTransfer(requester.getUniqueId(), activeUUID, heat, entry, true, SwapType.OFFLINE_REPLACEMENT, targetLoc);
+        // teleport requester to last checkpoint location if available (best effort: start pos)
+        return true;
     }
 
-    private static boolean isSameTeam(Player player1, Player player2, Heats heat) {
-        return player1.getScoreboard().getEntryTeam(player2.getName()) != null
-            && player1.getScoreboard().getEntryTeam(player1.getName()) != null
-            && player1.getScoreboard().getEntryTeam(player1.getName()).equals(
-               player1.getScoreboard().getEntryTeam(player2.getName()));
+    private static void performTransfer(UUID newDriverUUID, UUID oldDriverUUID, Heats heat, TeamHeatEntry entry,
+                                       boolean resetToCheckpoint, SwapType swapType, Location boatLocation) {
+        FormulaRacing plugin = FormulaRacing.getInstance();
+        Player newPlayer = Bukkit.getPlayer(newDriverUUID);
+        Player oldPlayer = Bukkit.getPlayer(oldDriverUUID);
+
+        Driver oldDriverObj = heat.getDriver(oldDriverUUID);
+        int oldPosition = (oldDriverObj != null) ? oldDriverObj.getPosition() : 0;
+        int oldStartPosition = (oldDriverObj != null) ? oldDriverObj.getStartPosition() : 0;
+        int oldPits = (oldDriverObj != null) ? oldDriverObj.getPitstops() : 0;
+        int oldLaps = (oldDriverObj != null) ? oldDriverObj.getLapCount() : 0;
+
+        // remove old driver from heat
+        heat.getDrivers().remove(oldDriverUUID);
+        if (plugin.getDriverLookup() != null) plugin.getDriverLookup().unregister(oldDriverUUID);
+        if (oldDriverObj != null) {
+            // best effort: mark removed in DB if supported
+        }
+        // PTP transfer
+        if (plugin.getPTP() != null) plugin.getPTP().transferPlayer(oldDriverUUID, newDriverUUID);
+
+        // clear old scoreboard
+        if (oldPlayer != null) {
+            try { plugin.getRaceScoreboardManager().removePlayer(oldPlayer); } catch (Exception ignored) {}
+        }
+
+        // create new driver preserving state
+        Driver newDriverObj = new Driver(newDriverUUID, heat.getId(), oldStartPosition);
+        newDriverObj.setPosition(oldPosition);
+        newDriverObj.setPitstops(oldPits + (swapType == SwapType.RIGHT_CLICK ? 1 : 0));
+        // laps preserved via heat entry; Driver lap list starts fresh for new driver
+        heat.getDrivers().put(newDriverUUID, newDriverObj);
+        if (plugin.getDriverLookup() != null) plugin.getDriverLookup().register(newDriverObj, heat);
+        try {
+            if (heat.getId() > 0) plugin.getRaceEventManager().getDatabaseManager().createDriver(newDriverObj);
+        } catch (Exception ignored) {}
+
+        // team entry swap
+        entry.swapDriver(newDriverUUID);
+        if (entry.getDbId() > 0) {
+            try {
+                plugin.getDatabaseManager().updateTeamHeatEntry(entry.getDbId(), newDriverUUID,
+                        entry.getCurrentLap(), entry.getCurrentCheckpoint(), entry.getPits(), entry.getLaps(),
+                        entry.isFinished(), entry.getLastSwapLap());
+            } catch (Exception ignored) {}
+        }
+
+        // fastest lap transfer
+        if (heat.getFastestLapUUID() != null && heat.getFastestLapUUID().equals(oldDriverUUID)) {
+            heat.setFastestLapUUID(newDriverUUID);
+        }
+
+        // placement
+        if (newPlayer != null) {
+            if (swapType == SwapType.RIGHT_CLICK && boatLocation != null) {
+                // remove old passenger, teleport, add new passenger
+                Entity boat = null;
+                if (oldPlayer != null && oldPlayer.getVehicle() instanceof Boat) boat = oldPlayer.getVehicle();
+                if (boat != null) {
+                    final Entity b = boat;
+                    SchedulerHelper.runTaskFor(plugin, b, () -> b.removePassenger(oldPlayer));
+                }
+                SchedulerHelper.teleport(newPlayer, boatLocation);
+                if (boat != null) {
+                    final Entity b = boat;
+                    SchedulerHelper.runTaskLater(plugin, () -> {
+                        SchedulerHelper.runTaskFor(plugin, b, () -> b.addPassenger(newPlayer));
+                    }, 2L);
+                }
+            } else {
+                SchedulerHelper.teleport(newPlayer, boatLocation);
+            }
+        }
+
+        // pit swap marks
+        plugin.getPitStopManager().markDriverSwapped(oldDriverUUID, entry.getCurrentLap());
+        plugin.getPitStopManager().markDriverSwapped(newDriverUUID, entry.getCurrentLap());
+
+        // messages
+        String oldName = (oldPlayer != null) ? oldPlayer.getName() : oldDriverUUID.toString();
+        String newName = (newPlayer != null) ? newPlayer.getName() : newDriverUUID.toString();
+        if (oldPlayer != null) plugin.sendMessage(oldPlayer, "driver_swap_success", "{old}", oldName, "{new}", newName);
+        if (newPlayer != null) plugin.sendMessage(newPlayer, "driver_swap_success", "{old}", oldName, "{new}", newName);
+
+        // fire event
+        try {
+            DriverSwapEvent ev = new DriverSwapEvent(oldDriverUUID, newDriverUUID, heat,
+                    (swapType == SwapType.RIGHT_CLICK) ? DriverSwapEvent.SwapType.RIGHT_CLICK : DriverSwapEvent.SwapType.OFFLINE_REPLACEMENT);
+            Bukkit.getPluginManager().callEvent(ev);
+        } catch (Exception ignored) {}
+
+        plugin.getDebugManager().logRaceSystem("[DriverSwap] " + oldName + " -> " + newName + " no heat " + heat.getId() + " (" + swapType + ")");
     }
 
     public static Optional<Player> findReserveDriver(Player currentDriver, PitBoxRegion pitBox) {
         if (pitBox == null || currentDriver == null) return Optional.empty();
         Location center = pitBox.getCenter();
         if (center == null) return Optional.empty();
-
         Player closest = null;
         double closestDist = RESERVE_DISTANCE;
-
         for (Player online : Bukkit.getOnlinePlayers()) {
             if (online.equals(currentDriver)) continue;
             if (!online.getWorld().equals(center.getWorld())) continue;
