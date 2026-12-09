@@ -64,10 +64,25 @@ public class SpectatorManager {
     }
 
     public boolean addSpectator(Player player, Events event) {
+        return this.addSpectator(player, event, false);
+    }
+
+    /**
+     * @param allowRegisteredDriver internal/sanctioned spectating (driver-swap
+     *        outgoing driver, reserve teammates on load). User-initiated spectate
+     *        goes through {@link #addSpectator(Player, Events)} with false, which
+     *        rejects anyone holding a live heat registration.
+     */
+    public boolean addSpectator(Player player, Events event, boolean allowRegisteredDriver) {
         UUID playerId = player.getUniqueId();
         if (this.spectators.containsKey(playerId)) {
             return false;
         } else if (event.isActivelyRacing(playerId)) {
+            return false;
+        } else if (!allowRegisteredDriver && this.plugin.getDriverLookup() != null
+                && this.plugin.getDriverLookup().getHeat(playerId) != null) {
+            // Registered in a heat (even finished/DNF in this or another event):
+            // a driver must not spectate while carrying a live heat registration.
             return false;
         } else {
             Spectator spectator = new Spectator(playerId, player.getName());

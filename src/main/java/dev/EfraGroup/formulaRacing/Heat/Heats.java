@@ -826,7 +826,7 @@ public class Heats {
                             if (member.equals(entry.getActiveDriverUUID())) continue;
                             Player memberPlayer = Bukkit.getPlayer(member);
                             if (memberPlayer != null && memberPlayer.isOnline()) {
-                                this.plugin.getSpectatorManager().addSpectator(memberPlayer, loadEvent);
+                                this.plugin.getSpectatorManager().addSpectator(memberPlayer, loadEvent, true);
                             }
                         }
                     }

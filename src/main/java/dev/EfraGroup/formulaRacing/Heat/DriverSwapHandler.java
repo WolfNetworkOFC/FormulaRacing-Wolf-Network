@@ -346,7 +346,7 @@ public class DriverSwapHandler {
             if (plugin.getSpectatorManager() != null) {
                 if (newPlayer != null) plugin.getSpectatorManager().removeSpectator(newPlayer);
                 if (oldPlayer != null && heat.getRound() != null && heat.getRound().getEvent() != null) {
-                    plugin.getSpectatorManager().addSpectator(oldPlayer, heat.getRound().getEvent());
+                    plugin.getSpectatorManager().addSpectator(oldPlayer, heat.getRound().getEvent(), true);
                 }
             }
         } catch (Exception ignored) {}
