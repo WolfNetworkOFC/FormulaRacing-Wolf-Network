@@ -58,8 +58,11 @@ public class DriverSwapHandler {
             plugin.sendMessage(clicker, "driver_swap_not_in_boat");
             return false;
         }
-        // pit gating: target must be in a pit box
-        if (plugin.getPitStopManager().getPitBoxAt(vehicle.getLocation()) == null) {
+        // pit gating: target must be inside the pit AREA (tracks only define
+        // entry/area/exit — there is no per-driver PitBox). Accept any location
+        // that is in a pit area OR in a pit box/start region.
+        if (plugin.getPitStopManager().getPitBoxAt(vehicle.getLocation()) == null
+                && plugin.getPitStopManager().getPitAreaAtLocation(vehicle.getLocation()) == null) {
             plugin.sendMessage(clicker, "driver_swap_not_in_pit");
             return false;
         }
