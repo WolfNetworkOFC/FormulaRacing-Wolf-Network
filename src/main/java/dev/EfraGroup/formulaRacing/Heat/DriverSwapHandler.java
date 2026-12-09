@@ -128,21 +128,45 @@ public class DriverSwapHandler {
                 if (heat != null) break;
             }
         }
-        if (heat == null) return false;
-        if (!heat.isBoatSwitchingEnabled()) return false;
-        if (heat.getHeatState() != HeatState.RACING) return false;
+        if (heat == null) {
+            plugin.getDebugManager().logRaceSystem("[DriverSwap] offline negado: sem heat/time para " + requester.getName());
+            return false;
+        }
+        if (!heat.isBoatSwitchingEnabled()) {
+            plugin.getDebugManager().logRaceSystem("[DriverSwap] offline negado: boatSwitching desligado (heat " + heat.getId() + ")");
+            return false;
+        }
+        if (heat.getHeatState() != HeatState.RACING) {
+            plugin.getDebugManager().logRaceSystem("[DriverSwap] offline negado: estado=" + heat.getHeatState() + " (esperado RACING)");
+            return false;
+        }
 
         TeamHeatEntry entry = heat.getTeamEntryByPlayer(requester.getUniqueId());
-        if (entry == null) return false;
-        if (entry.isPlayerInTeam(requester.getUniqueId()) == false) return false;
+        if (entry == null) {
+            plugin.getDebugManager().logRaceSystem("[DriverSwap] offline negado: sem TeamHeatEntry para " + requester.getName());
+            return false;
+        }
+        if (entry.isPlayerInTeam(requester.getUniqueId()) == false) {
+            plugin.getDebugManager().logRaceSystem("[DriverSwap] offline negado: " + requester.getName() + " não está no time");
+            return false;
+        }
         // requester must not be the active driver
-        if (entry.getActiveDriverUUID() != null && entry.getActiveDriverUUID().equals(requester.getUniqueId())) return false;
+        if (entry.getActiveDriverUUID() != null && entry.getActiveDriverUUID().equals(requester.getUniqueId())) {
+            plugin.getDebugManager().logRaceSystem("[DriverSwap] offline negado: " + requester.getName() + " já é o piloto ativo");
+            return false;
+        }
 
         UUID activeUUID = entry.getActiveDriverUUID();
-        if (activeUUID == null) return false;
+        if (activeUUID == null) {
+            plugin.getDebugManager().logRaceSystem("[DriverSwap] offline negado: activeDriverUUID null");
+            return false;
+        }
         // active driver must be offline
         Player activePlayer = Bukkit.getPlayer(activeUUID);
-        if (activePlayer != null && activePlayer.isOnline()) return false;
+        if (activePlayer != null && activePlayer.isOnline()) {
+            plugin.getDebugManager().logRaceSystem("[DriverSwap] offline negado: piloto ativo " + activePlayer.getName() + " está online");
+            return false;
+        }
 
         if (entry.hasSwappedThisLap()) {
             plugin.sendMessage(requester, "driver_swap_already_swapped");
@@ -150,7 +174,10 @@ public class DriverSwapHandler {
         }
 
         // permission check
-        if (!requester.hasPermission("formularacing.heat.driver.swap")) return false;
+        if (!requester.hasPermission("formularacing.heat.driver.swap")) {
+            plugin.getDebugManager().logRaceSystem("[DriverSwap] offline negado: sem permissão formularacing.heat.driver.swap para " + requester.getName());
+            return false;
+        }
 
         // teleport target location: last checkpoint or start region
         Location targetLoc = null;
