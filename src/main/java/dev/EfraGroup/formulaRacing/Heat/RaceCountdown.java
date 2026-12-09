@@ -147,41 +147,58 @@ public class RaceCountdown {
         this.plugin.getDebugManager().logRaceSystem(String.format("[Heat %d] JUMP START by %s — %ds penalty", this.heat.getId(), player.getName(), penaltySeconds));
     }
 
-    private void showNumeric(int number) {
-        String title = String.valueOf(number);
+    /**
+     * Runs the action for every player that should see the countdown: the heat
+     * drivers plus the spectators of the event (deduplicated).
+     */
+    private void forEachCountdownViewer(java.util.function.Consumer<Player> action) {
+        java.util.Set<UUID> seen = new java.util.HashSet<>();
         for (Driver driver : this.heat.getDrivers().values()) {
+            if (driver == null) continue;
             Player player = Bukkit.getPlayer(driver.getUuid());
-            if (player != null && player.isOnline()) {
-                String langCode = this.plugin.getDatabaseManager().getPlayerLanguage(player.getUniqueId());
-                String subtitle = this.plugin.getTranslation("race_title_prepare_sub", langCode, new String[0]);
-                TitleHelper.sendThemedTitle(player, title, subtitle, 0, 30, 5);
-                player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 1.0F, 0.5F);
+            if (player != null && player.isOnline() && seen.add(player.getUniqueId())) {
+                action.accept(player);
             }
         }
+        if (this.plugin.getSpectatorManager() != null
+                && this.heat.getRound() != null
+                && this.heat.getRound().getEvent() != null) {
+            int eventId = this.heat.getRound().getEvent().getId();
+            for (UUID specId : this.plugin.getSpectatorManager().getSpectatorsInEvent(eventId)) {
+                Player player = Bukkit.getPlayer(specId);
+                if (player != null && player.isOnline() && seen.add(specId)) {
+                    action.accept(player);
+                }
+            }
+        }
+    }
+
+    private void showNumeric(int number) {
+        String title = String.valueOf(number);
+        this.forEachCountdownViewer(player -> {
+            String langCode = this.plugin.getDatabaseManager().getPlayerLanguage(player.getUniqueId());
+            String subtitle = this.plugin.getTranslation("race_title_prepare_sub", langCode, new String[0]);
+            TitleHelper.sendThemedTitle(player, title, subtitle, 0, 30, 5);
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 1.0F, 0.5F);
+        });
         this.plugin.getDebugManager().logRaceSystem(String.format("[Heat %d] Contagem %d", this.heat.getId(), number));
     }
 
     private void refreshLightsDisplay() {
         String lights = this.buildLightsDisplay(this.maxLights);
-        for (Driver driver : this.heat.getDrivers().values()) {
-            Player player = Bukkit.getPlayer(driver.getUuid());
-            if (player != null && player.isOnline()) {
-                TitleHelper.sendThemedTitle(player, lights, "", 0, 30, 0);
-            }
-        }
+        this.forEachCountdownViewer(player ->
+            TitleHelper.sendThemedTitle(player, lights, "", 0, 30, 0)
+        );
     }
 
     private void onLightOn(int lightNumber) {
         String lights = this.buildLightsDisplay(lightNumber);
 
-        for(Driver driver : this.heat.getDrivers().values()) {
-            Player player = Bukkit.getPlayer(driver.getUuid());
-            if (player != null && player.isOnline()) {
-                String subtitle = this.plugin.getTranslation("race_title_prepare_sub", this.plugin.getDatabaseManager().getPlayerLanguage(player.getUniqueId()), new String[0]);
-                TitleHelper.sendThemedTitle(player, lights, subtitle, 0, 30, 5);
-                player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 1.0F, 0.5F);
-            }
-        }
+        this.forEachCountdownViewer(player -> {
+            String subtitle = this.plugin.getTranslation("race_title_prepare_sub", this.plugin.getDatabaseManager().getPlayerLanguage(player.getUniqueId()), new String[0]);
+            TitleHelper.sendThemedTitle(player, lights, subtitle, 0, 30, 5);
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 1.0F, 0.5F);
+        });
 
         // From light 3 on, also poll currently-held inputs: a driver holding a
         // movement key since BEFORE the countdown never fires an input CHANGE
@@ -216,23 +233,20 @@ public class RaceCountdown {
     private void onLightsOut() {
         this.completed = true;
 
-        for(Driver driver : this.heat.getDrivers().values()) {
-            Player player = Bukkit.getPlayer(driver.getUuid());
-            if (player != null && player.isOnline()) {
-                String langCode = this.plugin.getDatabaseManager().getPlayerLanguage(player.getUniqueId());
-                if (this.heat.isLonely()) {
-                    String title = this.plugin.getTranslation("quali_title_go", langCode, new String[0]);
-                    String subtitle = this.plugin.getTranslation("quali_subtitle_go", langCode, new String[0]);
-                    TitleHelper.sendThemedTitle(player, title, subtitle, 5, 20, 10);
-                } else {
-                    String title = this.plugin.getTranslation("race_title_go", langCode, new String[0]);
-                    TitleHelper.sendThemedTitle(player, title, "", 5, 20, 10);
-                }
-
-                player.playSound(player.getLocation(), Sound.BLOCK_BELL_USE, 1.0F, 1.5F);
-                player.playSound(player.getLocation(), Sound.ENTITY_ENDER_DRAGON_FLAP, 0.5F, 2.0F);
+        this.forEachCountdownViewer(player -> {
+            String langCode = this.plugin.getDatabaseManager().getPlayerLanguage(player.getUniqueId());
+            if (this.heat.isLonely()) {
+                String title = this.plugin.getTranslation("quali_title_go", langCode, new String[0]);
+                String subtitle = this.plugin.getTranslation("quali_subtitle_go", langCode, new String[0]);
+                TitleHelper.sendThemedTitle(player, title, subtitle, 5, 20, 10);
+            } else {
+                String title = this.plugin.getTranslation("race_title_go", langCode, new String[0]);
+                TitleHelper.sendThemedTitle(player, title, "", 5, 20, 10);
             }
-        }
+
+            player.playSound(player.getLocation(), Sound.BLOCK_BELL_USE, 1.0F, 1.5F);
+            player.playSound(player.getLocation(), Sound.ENTITY_ENDER_DRAGON_FLAP, 0.5F, 2.0F);
+        });
 
         if (this.heat.isLonely()) {
             this.announceLocalizedToAll("quali_countdown_go");
