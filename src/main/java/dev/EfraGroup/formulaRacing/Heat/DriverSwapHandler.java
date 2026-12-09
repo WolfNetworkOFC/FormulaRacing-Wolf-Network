@@ -209,6 +209,41 @@ public class DriverSwapHandler {
         newDriverObj.setCheckpointsReached(oldCheckpoints);
         for (dev.EfraGroup.formulaRacing.Heat.Lap l : oldLapList) newDriverObj.addLap(l);
         if (oldState != null) newDriverObj.setState(oldState);
+        // Full state carry-over (everything else the new Driver would otherwise lose):
+        if (oldDriverObj != null) {
+            newDriverObj.setStartTime(oldDriverObj.getStartTime());
+            newDriverObj.setEndTime(oldDriverObj.getEndTime());
+            newDriverObj.setQualifyingTime(oldDriverObj.getQualifyingTime());
+            newDriverObj.setDrsPermission(oldDriverObj.hasDrsPermission());
+            // hasdrs (active DRS state) — re-applied via setter used by DRS logic
+            newDriverObj.setDrsActive(oldDriverObj.isDrsActive());
+            newDriverObj.setPtpEnergy(oldDriverObj.getPtpEnergy());
+            newDriverObj.setPtpActive(oldDriverObj.isPtpActive());
+            newDriverObj.setLastProcessedCheckpointId(oldDriverObj.getLastProcessedCheckpointId());
+            newDriverObj.setLastCheckpointTime(oldDriverObj.getLastCheckpointTime());
+            if (oldDriverObj.getBestLapCheckpointTimes() != null) {
+                newDriverObj.setBestLapCheckpointTimes(new java.util.HashMap<>(oldDriverObj.getBestLapCheckpointTimes()));
+            }
+            newDriverObj.setResetCount(oldDriverObj.getResetCount());
+            newDriverObj.setLagStartPassed(oldDriverObj.hasPassedLagStart());
+            newDriverObj.setLagEndPassed(oldDriverObj.hasPassedLagEnd());
+            newDriverObj.setErsMode(oldDriverObj.getErsMode());
+            newDriverObj.setErsEnergy(oldDriverObj.getErsEnergy());
+            newDriverObj.setTireCompound(oldDriverObj.getTireCompound());
+            newDriverObj.setTireWear(oldDriverObj.getTireWear());
+            newDriverObj.setCustomName(oldDriverObj.getCustomName());
+            newDriverObj.setAiControlled(oldDriverObj.isAiControlled());
+            newDriverObj.setFinalLapActive(oldDriverObj.isFinalLapActive());
+            newDriverObj.setFuelLevel(oldDriverObj.getFuelLevel());
+            newDriverObj.setFuelCapacity(oldDriverObj.getFuelCapacity());
+            newDriverObj.setCachedDelta(oldDriverObj.getCachedDelta());
+            // sessionCheckpointTimes is final with no setter: replay recorded splits
+            // through setLastCheckpointTime is unsafe (it keys by checkpointsReached),
+            // so copy via the package-visible map if accessible — it isn't; the map
+            // rebuilds naturally as the new driver passes checkpoints. Delta/ghost
+            // use bestLapCheckpointTimes (copied above) + currentLap (copied), which
+            // are the durable sources.
+        }
         heat.getDrivers().put(newDriverUUID, newDriverObj);
         if (plugin.getDriverLookup() != null) plugin.getDriverLookup().register(newDriverObj, heat);
         try {
