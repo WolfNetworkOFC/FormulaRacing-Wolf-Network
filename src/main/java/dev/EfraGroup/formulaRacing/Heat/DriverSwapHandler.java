@@ -260,9 +260,19 @@ public class DriverSwapHandler {
             } catch (Exception ignored) {}
         }
 
-        // fastest lap transfer
+        // fastest lap transfer — HANDLES BOTH representations:
+        //  (1) Driver.getFastestLap() is computed from the laps LIST, which we just
+        //      copied over, so the per-driver fastest lap survives automatically.
+        //  (2) Heats.fastestLapUUID (heat-wide record + DB) points at the old UUID;
+        //      repoint it to the new driver AND persist, otherwise getFastestLapDriver()
+        //      resolves to a driver that no longer exists (returns null / stale).
         if (heat.getFastestLapUUID() != null && heat.getFastestLapUUID().equals(oldDriverUUID)) {
             heat.setFastestLapUUID(newDriverUUID);
+            try {
+                if (heat.getId() > 0) {
+                    plugin.getRaceEventManager().getDatabaseManager().updateHeatFastestLap(heat.getId(), newDriverUUID);
+                }
+            } catch (Exception ignored) {}
         }
 
         // placement: deliberately remove the OLD boat and spawn a FRESH one for the
