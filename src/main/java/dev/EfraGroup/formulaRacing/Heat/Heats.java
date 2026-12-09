@@ -271,7 +271,8 @@ public class Heats {
     }
 
     public boolean getDriverSwap() {
-        return this.driverswap;
+        // boatSwitching (teams) implies driver swap
+        return this.driverswap || this.boatSwitching;
     }
 
     public void setDriverSwap(boolean driverswap) {
