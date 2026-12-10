@@ -741,6 +741,17 @@ public class HeatCommand extends BaseCommand {
                         driver.isDnf() ? ChatColor.RED : ChatColor.WHITE
                     );
                     line.addExtra(nameComp);
+                    // Team heats: show the TEAM name next to the active driver
+                    // (the row would otherwise only show the starter's name).
+                    dev.EfraGroup.formulaRacing.Heat.TeamHeatEntry teamEntry =
+                        heat.getTeamEntryByPlayer(driver.getUuid());
+                    if (teamEntry != null) {
+                        TextComponent teamComp = new TextComponent(
+                            "[" + teamEntry.getTeamName() + "] "
+                        );
+                        teamComp.setColor(ChatColor.AQUA);
+                        line.addExtra(teamComp);
+                    }
                     if (heat.getHeatState() == HeatState.FINISHED) {
                         if (driver.isDnf()) {
                             line.addExtra(
@@ -833,8 +844,18 @@ public class HeatCommand extends BaseCommand {
                     ClickableMessageUtil.getButton(
                         "Equipe",
                         ChatColor.AQUA,
-                        "/heat addteam " + heat.getName() + " ",
+                        "/heat add team " + heat.getName() + " ",
                         "Adicionar equipe",
+                        Action.SUGGEST_COMMAND
+                    )
+                );
+                addBtns.addExtra(new TextComponent(" "));
+                addBtns.addExtra(
+                    ClickableMessageUtil.getButton(
+                        "Remover Equipe",
+                        ChatColor.RED,
+                        "/heat remove team " + heat.getName() + " ",
+                        "Remover equipe do heat",
                         Action.SUGGEST_COMMAND
                     )
                 );
