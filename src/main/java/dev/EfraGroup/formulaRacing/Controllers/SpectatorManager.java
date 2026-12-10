@@ -158,11 +158,12 @@ public class SpectatorManager {
     }
 
     private void setupSpectatorMode(Player player, Spectator spectator, Events event) {
-        player.setGameMode(GameMode.SPECTATOR);
-        Location spectatorLocation = this.getSpectatorLocation(event);
-        if (spectatorLocation != null) {
-            SchedulerHelper.teleport(player, spectatorLocation);
-        }
+        // NOTE: no GameMode change and no teleport on enter — spectating is a
+        // logical registration (scoreboard/actionbar following) only. The player
+        // stays exactly where they are, in their current gamemode, and can fly /
+        // follow drivers from there. Gamemode is only forced while following a
+        // driver, and restored on leave via restorePlayer (which now no-ops the
+        // mode because we never changed it — kept for safety).
 
         String title = this.plugin.getTranslation("spectator_title_mode", this.plugin.getDatabaseManager().getPlayerLanguage(player.getUniqueId()), new String[0]);
         String subtitle = this.plugin.getTranslation("spectator_subtitle_mode", this.plugin.getDatabaseManager().getPlayerLanguage(player.getUniqueId()), new String[0]);
