@@ -153,9 +153,10 @@ public final class WolfTimingProtocol {
         return json.toString();
     }
 
-    public static String pong(long sequence) {
+    public static String pong(long sequence, long serverNanos) {
         JsonObject json = base();
         json.addProperty("sequence", sequence);
+        json.addProperty("serverNanos", serverNanos);
         return json.toString();
     }
 

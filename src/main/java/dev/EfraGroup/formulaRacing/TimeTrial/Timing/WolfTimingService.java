@@ -424,10 +424,14 @@ public final class WolfTimingService {
         if (!json.has("sequence")) {
             return;
         }
+        // Echo the server receive instant so the client can estimate the
+        // server↔client clock offset and auto-calibrate its ghost offset
+        // (RTT/2). nanoTime domains differ across JVMs — this is used only as
+        // a RELATIVE offset estimate, never as an absolute time source.
         this.plugin.getWolfMod().sendConfig(
             player,
             WolfTimingProtocol.PONG,
-            WolfTimingProtocol.pong(json.get("sequence").getAsLong())
+            WolfTimingProtocol.pong(json.get("sequence").getAsLong(), System.nanoTime())
         );
     }
 
