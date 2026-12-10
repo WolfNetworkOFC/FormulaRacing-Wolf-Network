@@ -900,6 +900,12 @@ public class RaceCheckpointListener implements Listener {
                 // teleporting (Bukkit silently no-ops a teleport while the player
                 // is inside a vehicle, which is why finish teleports silently failed).
                 boolean teleported = this.teleportToSpectatorArea(player, heat);
+                // Team heats: when the finishing driver's team wins the finish
+                // teleport, pull EVERY online teammate to the same spot too
+                // (reserves are spectating the event by then).
+                if (teleported) {
+                    this.teleportTeamToFinishArea(heat, player.getUniqueId());
+                }
                 // Only delete the boat when the player was actually teleported to a
                 // podium/finish location. If no podium is configured, the player
                 // stays on the boat and can exit voluntarily when ready.
@@ -1021,6 +1027,47 @@ public class RaceCheckpointListener implements Listener {
             }
         }
         return false;
+    }
+
+    /**
+     * Team heats: when a team's active driver finishes and was teleported to the
+     * finish area, pull every other online teammate (reserves spectating the
+     * event) to the SAME spot, so the whole team celebrates together.
+     */
+    private void teleportTeamToFinishArea(Heats heat, UUID finisherUuid) {
+        try {
+            dev.EfraGroup.formulaRacing.Heat.TeamHeatEntry entry = heat.getTeamEntryByPlayer(finisherUuid);
+            if (entry == null) return;
+            if (this.plugin.getTeamManager() == null) return;
+            dev.EfraGroup.formulaRacing.team.Team team =
+                this.plugin.getTeamManager().getTeam(entry.getTeamId());
+            if (team == null) return;
+            String trackNameWS = heat.getTrackNameWS();
+            if (trackNameWS == null) return;
+            DatabaseManager db = this.plugin.getDatabaseManager();
+            Driver finisher = heat.getDriver(finisherUuid);
+            Location target = null;
+            if (finisher != null) {
+                target = db.getTrackFinishPos(trackNameWS, finisher.getPosition());
+            }
+            if (target == null) {
+                target = db.getTrackFinishAll(trackNameWS);
+            }
+            if (target == null) return;
+            final Location dest = target.clone();
+            for (UUID member : team.getPlayers()) {
+                if (member.equals(finisherUuid)) continue;
+                Player mp = this.plugin.getServer().getPlayer(member);
+                if (mp == null || !mp.isOnline()) continue;
+                // Eject from boat first (a reserve could still be in a boat).
+                this.plugin.getAPI().recoverPlayerBoatState(mp);
+                SchedulerHelper.runTaskFor(this.plugin, mp, () -> {
+                    SchedulerHelper.teleport(mp, dest);
+                    mp.playSound(mp.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1.0F, 1.0F);
+                });
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     private String formatTime(long timeMs) {
