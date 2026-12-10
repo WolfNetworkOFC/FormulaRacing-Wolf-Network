@@ -36,6 +36,11 @@ public class PTPManager {
     }
 
     public void startPTPTask(final Heats heat) {
+        // Push-to-Pass off for this heat: never create bars or run the loop.
+        // (Previously the task started unconditionally and showed a 0% bar.)
+        if (!heat.isPushtopass()) {
+            return;
+        }
         // Cria bars na thread principal primeiro (necessario para Folia)
         for (Driver driver : heat.getDrivers().values()) {
             Player player = Bukkit.getPlayer(driver.getUuid());
@@ -155,6 +160,10 @@ public class PTPManager {
     }
 
     public void togglePTP(Player player, Driver driver, Heats heat) {
+        // PTP disabled for this heat: never create a bar just by toggling.
+        if (heat != null && !heat.isPushtopass()) {
+            return;
+        }
         if (driver.isFinished() || driver.isDnf()) {
             disablePTP(player, driver);
             return;
