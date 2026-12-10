@@ -2,6 +2,8 @@ package dev.EfraGroup.formulaRacing.TimeTrial.Timing;
 
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.Map;
 
 public final class SoloTimingAttempt {
 
@@ -23,6 +25,12 @@ public final class SoloTimingAttempt {
     private Long clientFinishNanos;
     private long startNanos;
     private long finishNanos;
+    /** Server-observed crossing instants (millis since attempt start) per region key. */
+    private final Map<String, Long> observedCrossingMillis = new ConcurrentHashMap<>();
+    /** How many client reports violated the observed window (progressive strike). */
+    private volatile int proposalViolations;
+    /** Highest checkpoint index accepted from the client so far (-1 = none). */
+    private volatile int lastAcceptedCheckpointIndex = -1;
     private final CompletableFuture<OfficialTime> resolution = new CompletableFuture<>();
 
     public SoloTimingAttempt(UUID runId, String trackName) {
@@ -169,5 +177,59 @@ public final class SoloTimingAttempt {
         if (this.state != State.FINALIZED) {
             this.state = State.ABORTED;
         }
+    }
+
+    // ---- Server-observed crossing evidence (windowed client proposal) ----
+
+    /** Records when the SERVER saw this attempt cross {@code key} (e.g. "START", "END", "CHECKPOINT:12"). */
+    public synchronized void recordObservedCrossing(String key, long millisSinceStart) {
+        if (key != null && millisSinceStart >= 0L) {
+            this.observedCrossingMillis.put(key, millisSinceStart);
+        }
+    }
+
+    public synchronized Long getObservedCrossingMillis(String key) {
+        return key == null ? null : this.observedCrossingMillis.get(key);
+    }
+
+    /**
+     * True when the client-proposed elapsed fits inside the window the server
+     * itself observed for this crossing, widened by ±1 tick (50 ms) for network
+     * jitter. A proposal outside the window is a lie (or a desync) and must not
+     * be used as the official time — the server falls back to its own observed value.
+     */
+    public synchronized boolean isWithinObservedWindow(String key, long proposedMillis) {
+        Long observed = key == null ? null : this.observedCrossingMillis.get(key);
+        if (observed == null) {
+            return false;
+        }
+        return Math.abs(proposedMillis - observed) <= 50L;
+    }
+
+    public synchronized void recordProposalViolation() {
+        this.proposalViolations++;
+    }
+
+    public synchronized int getProposalViolations() {
+        return this.proposalViolations;
+    }
+
+    /**
+     * Accepts a client checkpoint proposal iff it is the NEXT expected index.
+     * Returns false (and the caller should strike the proposal) otherwise.
+     */
+    public synchronized boolean acceptCheckpointProposal(int index, long proposedMillis) {
+        if (index != this.lastAcceptedCheckpointIndex + 1) {
+            return false;
+        }
+        if (!this.isWithinObservedWindow("CHECKPOINT:" + index, proposedMillis)) {
+            return false;
+        }
+        this.lastAcceptedCheckpointIndex = index;
+        return true;
+    }
+
+    public synchronized int getLastAcceptedCheckpointIndex() {
+        return this.lastAcceptedCheckpointIndex;
     }
 }

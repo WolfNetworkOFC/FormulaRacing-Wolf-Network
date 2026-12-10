@@ -33,6 +33,12 @@ public final class WolfTimingService {
     private final int maxDeltaMillis;
     private final int maxRttMillis;
     private final int reportTimeoutMillis;
+    /**
+     * Windowed-proposal strikes: after this many out-of-window client reports the
+     * session drops back to server-only timing (progressive anti-cheat, no ban).
+     */
+    private static final int MAX_PROPOSAL_VIOLATIONS = 3;
+    private final Map<UUID, Integer> clientStrikes = new java.util.concurrent.ConcurrentHashMap<>();
 
     public WolfTimingService(FormulaRacing plugin) {
         this.plugin = plugin;
@@ -180,6 +186,13 @@ public final class WolfTimingService {
                 ? attempt.getStartNanos()
                 : finishNanos);
         long observedMillis = Math.max(0L, finishNanos - effectiveStart) / 1_000_000L;
+        // Server-observed evidence for the windowed-proposal check.
+        if (attempt != null) {
+            attempt.recordObservedCrossing("END", observedMillis);
+            if (attempt.getStartNanos() > 0L) {
+                attempt.recordObservedCrossing("START", 0L);
+            }
+        }
         if (attempt == null || attempt.getState() != SoloTimingAttempt.State.RUNNING) {
             return CompletableFuture.completedFuture(
                 OfficialTime.fromServerMillis(observedMillis, attempt == null ? null : attempt.getRunId())
@@ -261,6 +274,7 @@ public final class WolfTimingService {
     public void cleanupPlayer(UUID uuid) {
         this.abort(uuid, false);
         this.clients.remove(uuid);
+        this.clientStrikes.remove(uuid);
     }
 
     /**
@@ -473,9 +487,44 @@ public final class WolfTimingService {
         long sequence = json.get("sequence").getAsLong();
         long startNanos = json.get("startNanos").getAsLong();
         long atNanos = json.get("atNanos").getAsLong();
+        // Windowed proposal (BoatLabs-style, but server-validated): newer clients
+        // also send the sub-tick refinement and the checkpoint index. The server
+        // only honours the proposal when it lands inside the window the server
+        // itself observed for that crossing (±1 tick). Older clients omit both
+        // fields and keep the legacy whole-report behaviour.
+        long proposalMillis = Math.max(0L, atNanos - startNanos) / 1_000_000L;
+        int clientStrikesNow = this.clientStrikes.getOrDefault(player.getUniqueId(), 0);
+        boolean clientTrusted = clientStrikesNow < MAX_PROPOSAL_VIOLATIONS;
         if ("START".equalsIgnoreCase(role)) {
             attempt.acceptClientStart(sequence, atNanos);
+        } else if ("CHECKPOINT".equalsIgnoreCase(role)) {
+            int index = json.has("index") ? json.get("index").getAsInt() : -1;
+            boolean ok = clientTrusted
+                && index >= 0
+                && attempt.acceptCheckpointProposal(index, proposalMillis);
+            if (!ok) {
+                attempt.recordProposalViolation();
+                this.clientStrikes.merge(player.getUniqueId(), 1, Integer::sum);
+                this.plugin.getDebugManager().logTimeTrialSystem(
+                    "[WOLF-TIMING] checkpoint proposal rejected (index=" + index
+                    + ", millis=" + proposalMillis + ") for " + player.getName()
+                );
+            }
         } else if ("END".equalsIgnoreCase(role)) {
+            boolean withinWindow = clientTrusted
+                && attempt.isWithinObservedWindow("END", proposalMillis);
+            if (!withinWindow && (json.has("tickDeltaMillis") || json.has("index"))) {
+                // New-style proposal that missed the observed window: strike it,
+                // do not let it become the official time.
+                attempt.recordProposalViolation();
+                this.clientStrikes.merge(player.getUniqueId(), 1, Integer::sum);
+                this.plugin.getDebugManager().logTimeTrialSystem(
+                    "[WOLF-TIMING] finish proposal outside observed window (proposed="
+                    + proposalMillis + "ms, observed="
+                    + attempt.getObservedCrossingMillis("END") + "ms) for " + player.getName()
+                );
+                return;
+            }
             if (attempt.acceptClientFinish(sequence, startNanos, atNanos)
                 && attempt.getState() == SoloTimingAttempt.State.FINISH_PENDING) {
                 this.completeResolution(player, attempt, attempt.getServerElapsedMillis());
@@ -496,14 +545,25 @@ public final class WolfTimingService {
             && client.capabilitiesAccepted
             && client.clientReady
             && client.rttValidated;
-        Long proposedDisplayMillis = !clientRttValid
-            || attempt.getClientStartNanos() == null
-            || attempt.getClientFinishNanos() == null
-            ? null
-            : Math.max(
+        Long proposedDisplayMillis = null;
+        boolean clientTrusted = client != null
+            && this.clientStrikes.getOrDefault(player.getUniqueId(), 0) < MAX_PROPOSAL_VIOLATIONS;
+        if (clientRttValid && clientTrusted
+            && attempt.getClientStartNanos() != null
+            && attempt.getClientFinishNanos() != null) {
+            long candidate = Math.max(
                 0L,
                 (attempt.getClientFinishNanos() - attempt.getClientStartNanos()) / 1_000_000L
             );
+            // Only honour the client refinement when it lands inside the window
+            // the server itself observed for the finish (±1 tick). OfficialTime
+            // .resolve then clamps to the server tick bucket and maxDelta as a
+            // second backstop. Checkpoints only count when every sequential
+            // proposal was accepted (index tracking returns to 0-based order).
+            if (attempt.isWithinObservedWindow("END", candidate)) {
+                proposedDisplayMillis = candidate;
+            }
+        }
         OfficialTime result = OfficialTime.resolve(
             observedMillis,
             proposedDisplayMillis,
