@@ -366,15 +366,19 @@ public class RegionListener implements Listener {
                         this.plugin.getDebugManager().logRegionDetection("[RegionListener] Mundo null detectado para jogador " + player.getName());
                     } else {
                         String worldName = current.getWorld().getName().toLowerCase();
-                        // Only regions whose chunk overlaps previous/current (spatial index).
+                        // Spatial index over start/end/reset + lag regions. Checkpoints
+                        // of the active track are tested separately in the checkpoint
+                        // block below — do NOT include them here (they also live in
+                        // fr_checkpoint, not fr_regions, so this index never had them).
                         List<DatabaseManager.RegionData> worldRegions = this.nearbyRegions(worldName, previous, current);
 
+                        List<DatabaseManager.RegionData> hitRegions = java.util.Collections.emptyList();
                         if (worldRegions != null && !worldRegions.isEmpty()) {
                             // Multi-hit: process EVERY START/END/RESET region crossed this
                             // tick instead of returning the first and dropping the rest.
                             // The 1s START/END debounce downstream prevents a loop circuit
                             // (START == END) from double-firing.
-                            List<DatabaseManager.RegionData> hitRegions = this.getRegionsAtLine(player, previous, current, worldRegions);
+                            hitRegions = this.getRegionsAtLine(player, previous, current, worldRegions);
                             for (DatabaseManager.RegionData hit : hitRegions) {
                                 Location finalFrom = previous.clone();
                                 Location finalTo = current.clone();
@@ -410,8 +414,17 @@ public class RegionListener implements Listener {
                                 // the finish line by design, so sharing that lookup would let
                                 // one of the three shadow the others.
                                 this.checkLagRegionCrossings(player, previous, current, worldRegions, previousNanos, currentNanos);
+                        } else {
+                            if (!this.warnedWorlds.contains(worldName)) {
+                                this.warnedWorlds.add(worldName);
+                                this.plugin.getDebugManager().logRegionDetection("[FormulaRacing] No regions registered for world " + worldName);
+                            }
+                        }
 
-                            // Checkpoints and duels logic
+                            // Checkpoints and duels logic. This block must run even
+                            // when the spatial index is empty for this chunk (and
+                            // even when start/end had no hit) — checkpoints live in
+                            // fr_checkpoint, not the indexed fr_regions.
                             String activeTrack = this.timerUtils.getActiveTrack(player);
                             int activeDuelId = this.timeTrialDuels.getActiveDuelIdCached(uuid);
                             boolean isInDuel = activeDuelId != -1;
@@ -504,13 +517,6 @@ public class RegionListener implements Listener {
                                     }
                                 }
                             }
-
-                        } else {
-                            if (!this.warnedWorlds.contains(worldName)) {
-                                this.warnedWorlds.add(worldName);
-                                this.plugin.getDebugManager().logRegionDetection("[FormulaRacing] No regions registered for world " + worldName);
-                            }
-                        }
 
                     }
                 }
