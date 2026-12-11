@@ -42,6 +42,17 @@ public class DriverSwapHandler {
             plugin.getDebugManager().logRaceSystem("[DriverSwap] swap negado: heat null para target " + target.getName());
             return false;
         }
+        // Serialize swaps per heat so two near-simultaneous clicks on the same
+        // active driver can't both pass validation and double-transfer (100+
+        // players in a crowded pit makes this a real race, not a corner case).
+        TeamHeatEntry entryPeek = heat.getTeamEntryByPlayer(target.getUniqueId());
+        Object lock = entryPeek != null ? entryPeek : heat;
+        synchronized (lock) {
+            return handleRightClickSwapLocked(clicker, target, plugin, heat);
+        }
+    }
+
+    private static boolean handleRightClickSwapLocked(Player clicker, Player target, FormulaRacing plugin, Heats heat) {
         if (!heat.isBoatSwitchingEnabled()) {
             plugin.getDebugManager().logRaceSystem("[DriverSwap] swap negado: boatSwitching desligado (heat " + heat.getId() + ")");
             return false;
@@ -179,13 +190,19 @@ public class DriverSwapHandler {
             return false;
         }
 
-        // teleport target location: last checkpoint or start region
+        // teleport target location: last checkpoint / last known car position,
+        // never the requester's current spot (that would teleport "progress").
         Location targetLoc = null;
         Driver oldDriverObj = heat.getDriver(activeUUID);
-        if (oldDriverObj != null) {
-            // best effort: use start position location? fallback to requester loc
+        if (oldDriverObj != null && oldDriverObj.getLastLocation() != null) {
+            targetLoc = oldDriverObj.getLastLocation().clone();
         }
-        if (targetLoc == null) targetLoc = requester.getLocation().clone();
+        if (targetLoc == null && entry.getLastCheckpointLocation() != null) {
+            targetLoc = entry.getLastCheckpointLocation().clone();
+        }
+        if (targetLoc == null) {
+            targetLoc = requester.getLocation().clone();
+        }
 
         performTransfer(requester.getUniqueId(), activeUUID, heat, entry, true, SwapType.OFFLINE_REPLACEMENT, targetLoc);
         // teleport requester to last checkpoint location if available (best effort: start pos)
@@ -215,8 +232,13 @@ public class DriverSwapHandler {
         // remove old driver from heat
         heat.getDrivers().remove(oldDriverUUID);
         if (plugin.getDriverLookup() != null) plugin.getDriverLookup().unregister(oldDriverUUID);
-        if (oldDriverObj != null) {
-            // best effort: mark removed in DB if supported
+        if (oldDriverObj != null && oldDriverObj.getId() > 0) {
+            // Close out the outgoing pilot's stint row (TimingSystem parity):
+            // without this every swap orphans a fr_drivers row and result
+            // queries double-count every endurance stint.
+            try {
+                plugin.getRaceEventManager().getDatabaseManager().markDriverRemoved(oldDriverObj.getId());
+            } catch (Exception ignored) {}
         }
         // PTP transfer
         if (plugin.getPTP() != null) plugin.getPTP().transferPlayer(oldDriverUUID, newDriverUUID);

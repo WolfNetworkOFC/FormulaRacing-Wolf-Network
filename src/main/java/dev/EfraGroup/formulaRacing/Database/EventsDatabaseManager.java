@@ -2503,6 +2503,19 @@ public class EventsDatabaseManager {
         });
     }
 
+    /** Marks a driver row removed (driver swap: the outgoing pilot's stint ends). */
+    public void markDriverRemoved(int driverId) {
+        if (driverId <= 0) return;
+        String sql = "UPDATE fr_drivers SET isRemoved = 1 WHERE id = ?";
+        this.executeAsync(sql, "markDriverRemoved", stmt -> {
+            try {
+                stmt.setInt(1, driverId);
+            } catch (SQLException e) {
+                throw new RuntimeException(e);
+            }
+        });
+    }
+
     public void deleteDriver(UUID playerUUID, int heatId) {
         String sql = "DELETE FROM fr_drivers WHERE uuid = ? AND heatId = ?";
         this.executeAsync(sql, "deleteDriver", stmt -> {

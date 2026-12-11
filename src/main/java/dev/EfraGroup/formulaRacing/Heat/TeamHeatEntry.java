@@ -2,6 +2,7 @@ package dev.EfraGroup.formulaRacing.Heat;
 
 import dev.EfraGroup.formulaRacing.team.Team;
 import java.util.UUID;
+import org.bukkit.Location;
 
 /**
  * Represents one team's shared car/entry in a boat-switching heat.
@@ -27,6 +28,9 @@ public class TeamHeatEntry {
     private long endTime;
 
     private int dbId; // fr_team_heat_entries.id
+
+    /** Last known car position of the active driver (for offline replacement). */
+    private Location lastCheckpointLocation;
 
     public TeamHeatEntry(Heats heat, int teamId, String teamName, UUID activeDriverUUID, int startPosition) {
         this.heat = heat;
@@ -80,6 +84,14 @@ public class TeamHeatEntry {
     public void updateRaceProgress(int lap, int checkpoint) {
         this.currentLap = lap;
         this.currentCheckpoint = checkpoint;
+    }
+
+    public Location getLastCheckpointLocation() {
+        return lastCheckpointLocation;
+    }
+
+    public void setLastCheckpointLocation(Location lastCheckpointLocation) {
+        this.lastCheckpointLocation = lastCheckpointLocation;
     }
 
     public int getStartPosition() {
