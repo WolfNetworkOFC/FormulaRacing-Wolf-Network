@@ -56,15 +56,25 @@ public class PitStopListener implements Listener {
         this.plugin = plugin;
         this.raceEventManager = raceEventManager;
         this.pitStopManager = pitStopManager;
-        this.wasInPitStopEntry = new HashMap();
-        this.wasInPitStopExit = new HashMap();
-        this.wasInMinigameArea = new HashMap();
-        this.pitAreaExitTime = new HashMap();
-        this.wasInPitStopStart = new HashMap();
-        this.lastPitStartCross = new HashMap();
+        // Concurrent: written from vehicle-move (boat region threads) and read/
+        // cancelled from inventory/player threads. Plain HashMap corrupted
+        // under that mix and stuck the wasInPit* edge flags (pit never opens).
+        this.wasInPitStopEntry = new java.util.concurrent.ConcurrentHashMap<>();
+        this.wasInPitStopExit = new java.util.concurrent.ConcurrentHashMap<>();
+        this.wasInMinigameArea = new java.util.concurrent.ConcurrentHashMap<>();
+        this.pitAreaExitTime = new java.util.concurrent.ConcurrentHashMap<>();
+        this.wasInPitStopStart = new java.util.concurrent.ConcurrentHashMap<>();
+        this.lastPitStartCross = new java.util.concurrent.ConcurrentHashMap<>();
     }
 
     private Heats findActiveHeat(UUID playerId) {
+        // DriverLookup first (O(1)); only fall back to the event scan if absent.
+        if (this.plugin.getDriverLookup() != null) {
+            Heats looked = this.plugin.getDriverLookup().getHeat(playerId);
+            if (looked != null && looked.getHeatState() == HeatState.RACING) {
+                return looked;
+            }
+        }
         for(Events eve : this.raceEventManager.getAllEvents()) {
             EventSchedule schedule = eve.getEventSchedule();
 
@@ -369,19 +379,10 @@ public class PitStopListener implements Listener {
 
             this.plugin.getPTP().handlePitEntry(player, driver);
 
-            if (totalCheckpoints > 0) {
-                double threshold = (double)totalCheckpoints * (double)0.5F;
-                if ((double)driver.getCheckpointsReached() >= threshold) {
-                    DebugManager var10000 = this.plugin.getDebugManager();
-                    String var10001 = player.getName();
-                    var10000.logPitStopSystem("[PIT] Forçando checkpoints na entrada para " + var10001 + " (" + driver.getCheckpointsReached() + "/" + totalCheckpoints + ") - Threshold (50%) atingido.");
-                    driver.forceCompleteCheckpoints(totalCheckpoints);
-                } else {
-                    DebugManager var9 = this.plugin.getDebugManager();
-                    String var10 = player.getName();
-                    var9.logPitStopSystem("[PIT] " + var10 + " entrou no pit mas não atingiu o threshold de checkpoints (" + driver.getCheckpointsReached() + "/" + totalCheckpoints + " < 50%). Não forçando conclusão.");
-                }
-            }
+            // No force-complete on entry: the old >=50% shortcut fabricated all
+            // remaining checkpoints with identical timestamps, letting a pit
+            // lane that shortcuts the second half of the track skip the lap.
+            // (PitStopManager.handlePitExit already removed its exit twin.)
         }
 
     }
@@ -469,6 +470,7 @@ public class PitStopListener implements Listener {
         this.wasInMinigameArea.remove(playerId);
         this.wasInPitStopStart.remove(playerId);
         this.lastPitStartCross.remove(playerId);
+        this.pitAreaExitTime.remove(playerId);
     }
 
     public void clearAll() {
@@ -477,5 +479,6 @@ public class PitStopListener implements Listener {
         this.wasInMinigameArea.clear();
         this.wasInPitStopStart.clear();
         this.lastPitStartCross.clear();
+        this.pitAreaExitTime.clear();
     }
 }

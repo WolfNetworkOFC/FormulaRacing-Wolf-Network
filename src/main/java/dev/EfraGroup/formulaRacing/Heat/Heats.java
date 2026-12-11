@@ -1271,10 +1271,23 @@ public class Heats {
             // (The leader's crossing that STARTS the final lap doesn't hit this
             // branch: finalLapActive is only set true by that very crossing, so
             // the leader finishes on their NEXT crossing, like everyone else.)
+            // CRITICAL: notifyDriverFinished (inside finishDriver) is the SINGLE
+            // authority that increments finishedDriverCount. Incrementing here too
+            // double-counted every endurance finisher (heat ended at ~50% of the
+            // field, positions 1,3,5...). Only assign the position here and let
+            // finishDriver fail cleanly if mandatory pits are missing.
             driver.setFinalLapActive(false);
-            int finishPos = this.finishedDriverCount.incrementAndGet();
+            int finishPos = this.finishedDriverCount.get() + 1;
             driver.setPosition(finishPos);
-            DriverFinishUtils.finishDriver(driver, this, this.plugin);
+            boolean finished = DriverFinishUtils.finishDriver(driver, this, this.plugin);
+            if (!finished) {
+                // Mandatory pits missing: un-finish so the driver can recover
+                // (cross again after pitting) instead of becoming a zombie.
+                driver.setFinalLapActive(true);
+                driver.setFinished(false);
+                this.updateLivePositions();
+                return;
+            }
             this.updateLivePositions();
             if (this.drivers.values().stream().allMatch(d -> d.isFinished() || d.isDnf())) {
                 this.finishHeat();

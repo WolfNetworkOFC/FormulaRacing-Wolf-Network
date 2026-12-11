@@ -30,7 +30,9 @@ public class PitStopMinigame {
     private final int totalTargets;
     private final Runnable onComplete;
     private final long startTime;
-    private boolean completed;
+    private volatile boolean completed;
+    /** Cancelled (ESC/close/swap) is NOT a successful completion. */
+    private volatile boolean cancelled;
     private final FormulaRacing plugin;
     private final List<ItemStack> targetItems;
     private final ItemStack wrongItem;
@@ -216,12 +218,14 @@ public class PitStopMinigame {
     }
 
     public void cancel() {
-        if (!this.completed) {
-            this.completed = true;
+        if (!this.completed && !this.cancelled) {
+            // Cancelled is NOT completed: the old code set completed=true here,
+            // which made hasCompletedMinigame lie (free pit credit on EXIT) and
+            // wedged the player "in pit" forever (entry gate checks active map).
+            this.cancelled = true;
             this.player.closeInventory();
             this.plugin.sendMessage(this.player, "pit_cancel_msg", new String[0]);
         }
-
     }
 
     public UUID getPlayerId() {
@@ -230,6 +234,10 @@ public class PitStopMinigame {
 
     public boolean isCompleted() {
         return this.completed;
+    }
+
+    public boolean isCancelled() {
+        return this.cancelled;
     }
 
     public long getStartTime() {

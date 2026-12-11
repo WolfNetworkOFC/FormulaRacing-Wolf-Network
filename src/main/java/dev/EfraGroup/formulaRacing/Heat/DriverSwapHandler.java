@@ -103,6 +103,10 @@ public class DriverSwapHandler {
 
         Driver driver = heat.getDriver(target.getUniqueId());
         if (driver == null) return false;
+        if (driver.isFinished() || driver.isDnf()) {
+            plugin.getDebugManager().logRaceSystem("[DriverSwap] swap negado: " + target.getName() + " já terminou/DNF");
+            return false;
+        }
         int currentLap = driver.getLapCount();
 
         if (!plugin.getPitStopManager().isDriverEligibleForSwap(target.getUniqueId(), currentLap)) {
@@ -119,6 +123,9 @@ public class DriverSwapHandler {
 
     /**
      * Offline replacement: requester takes over if current driver is offline.
+     * Serialized on the team entry like the right-click path, and spawns a boat
+     * for the replacement (previously teleported him in boatless, undetectable
+     * by the region checker which only runs for players in boats).
      */
     public static boolean handleOfflineReplacement(Player requester) {
         if (requester == null) return false;
@@ -143,6 +150,14 @@ public class DriverSwapHandler {
             plugin.getDebugManager().logRaceSystem("[DriverSwap] offline negado: sem heat/time para " + requester.getName());
             return false;
         }
+        TeamHeatEntry peek = heat.getTeamEntryByPlayer(requester.getUniqueId());
+        Object lock = peek != null ? peek : heat;
+        synchronized (lock) {
+            return handleOfflineReplacementLocked(requester, plugin, heat);
+        }
+    }
+
+    private static boolean handleOfflineReplacementLocked(Player requester, FormulaRacing plugin, Heats heat) {
         if (!heat.isBoatSwitchingEnabled()) {
             plugin.getDebugManager().logRaceSystem("[DriverSwap] offline negado: boatSwitching desligado (heat " + heat.getId() + ")");
             return false;
@@ -352,12 +367,31 @@ public class DriverSwapHandler {
                     }
                 }, 2L);
             } else {
+                // Offline replacement: teleport AND spawn a boat. Teleport alone
+                // leaves the replacement boatless and invisible to the region
+                // checker (which only runs for players in boats).
                 SchedulerHelper.teleport(newPlayer, boatLocation);
+                SchedulerHelper.runTaskLater(plugin, () -> {
+                    if (!newPlayer.isOnline()) return;
+                    if (newPlayer.getVehicle() instanceof Boat) return;
+                    plugin.getAPI().spawnBoatAt(newPlayer, boatLocation, false, false, false,
+                        plugin.getRaceEventManager() != null &&
+                        plugin.getRaceEventManager().isBoatCollidableForPlayer(newPlayer.getUniqueId()));
+                    if (plugin.getPacketSender() != null) {
+                        plugin.getPacketSender().applyBoatUtilsToPlayer(newPlayer, heat.getTrackNameWS());
+                    }
+                }, 2L);
             }
         }
 
         // pit swap marks + carry over "already pitted this lap" so the minigame
-        // doesn't reopen for the new driver on the same lap
+        // doesn't reopen for the new driver on the same lap.
+        // NOTE: TeamHeatEntry.currentLap was never synced from the Driver (stale
+        // 0 forever), which made the "once per lap" gate dead after lap 1
+        // (unlimited swaps). Mark against the DRIVER's real lap count and sync
+        // the entry so hasSwappedThisLap() works too.
+        entry.updateRaceProgress(oldDriverObj != null ? oldDriverObj.getLapCount() : entry.getCurrentLap(),
+                                 oldDriverObj != null ? oldDriverObj.getCheckpointsReached() : entry.getCurrentCheckpoint());
         plugin.getPitStopManager().markDriverSwapped(oldDriverUUID, entry.getCurrentLap());
         plugin.getPitStopManager().markDriverSwapped(newDriverUUID, entry.getCurrentLap());
         plugin.getPitStopManager().transferPitState(oldDriverUUID, newDriverUUID);
