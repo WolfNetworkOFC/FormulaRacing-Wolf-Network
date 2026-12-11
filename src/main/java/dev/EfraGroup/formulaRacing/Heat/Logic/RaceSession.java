@@ -158,6 +158,13 @@ public class RaceSession implements SessionLogic {
 
     private boolean completeLap(Heats heat, Driver driver, Player player, boolean precise) {
         String driverName = player != null ? player.getName() : "AI:" + driver.getCustomName();
+        // Per-lap pit state resets on lap turnover ("already pitted THIS lap").
+        // Without this, exiting the pit without the exit region (or a disconnect
+        // mid-pit) left pitStopCompleted set forever and the minigame never
+        // opened again on later laps.
+        if (heat.getPlugin().getPitStopManager() != null) {
+            heat.getPlugin().getPitStopManager().onLapCompleted(driver.getUuid());
+        }
         RaceCheckpointListener checkpointListener = heat.getPlugin().getRaceCheckpointListener();
         if (checkpointListener != null) {
             if (heat.getPlugin().getDebugManager().isRaceSystemVerboseEnabled()) {

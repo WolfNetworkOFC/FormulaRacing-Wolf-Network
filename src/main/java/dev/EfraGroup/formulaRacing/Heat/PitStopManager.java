@@ -22,7 +22,11 @@ import org.bukkit.entity.Player;
 import org.bukkit.util.Vector;
 
 public class PitStopManager {
-    private final Set<UUID> pitStopCompleted = new HashSet();
+    // ConcurrentHashMap-backed: PitStopMinigame callbacks run on the player
+    // thread while region listeners touch these sets from the region thread.
+    // A plain HashSet corrupts under that concurrency and made pit opens
+    // randomly fail ("minigame não abre") at high occupancy.
+    private final Set<UUID> pitStopCompleted = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Set<Integer>> driverSwappedLaps = new ConcurrentHashMap<>();
     private final FormulaRacing plugin;
     private final DatabaseManager databaseManager;
@@ -239,7 +243,9 @@ public class PitStopManager {
 
         this.playersInPitRegion.remove(playerId);
         this.pitStartTimes.remove(playerId);
-        this.pitCooldowns.put(playerId, System.currentTimeMillis());
+        // Cooldown is recorded by handlePitExit/processPitStopStats on a real
+        // completed pit. Merely leaving the area must not block the next entry
+        // (that made quick re-entries silently fail to open the minigame).
     }
 
     public void processPitStopStats(Driver driver, Heats heat, long duration) {
@@ -247,6 +253,8 @@ public class PitStopManager {
             UUID playerId = driver.getUuid();
             if (!this.pitStopCompleted.contains(playerId)) {
                 this.pitStopCompleted.add(playerId);
+                // Anti-reopen cooldown starts on a COMPLETED pit only.
+                this.pitCooldowns.put(playerId, System.currentTimeMillis());
                 driver.incrementPitstops();
                 if (this.plugin.getRaceEventManager() != null && this.plugin.getRaceEventManager().getDatabaseManager() != null) {
                     this.plugin.getRaceEventManager().getDatabaseManager().incrementDriverPitstops(driver.getId());
@@ -283,28 +291,10 @@ public class PitStopManager {
                 this.plugin.getDebugManager().logPitStopSystem("[PIT EXIT] Bloqueada volta extra para " + player.getName() + " (Checkpoints já resetados).");
                 this.finalizeExit(player, heat, driver);
             } else {
-                int totalCheckpoints = 0;
-                Track track = this.plugin.getTrackIntegrationManager().getTrack(heat.getTrackNameWS());
-                if (track != null) {
-                    totalCheckpoints = track.getTotalCheckpoints();
-                }
-
-                boolean canPassLap = false;
-                if (totalCheckpoints > 0) {
-                    double threshold = (double)totalCheckpoints * 0.8;
-                    if ((double)driver.getCheckpointsReached() >= threshold) {
-                        driver.forceCompleteCheckpoints(totalCheckpoints);
-                        canPassLap = true;
-                    }
-                } else {
-                    canPassLap = false;
-                }
-
-                if (canPassLap) {
-                    this.plugin.getDebugManager().logPitStopSystem("[PIT] Passando volta para " + player.getName() + " via Pit Exit.");
-                    heat.passLap(driver);
-                }
-
+                // No force-complete: exiting the pit does NOT grant missing
+                // checkpoints or pass the lap. The driver must still cross every
+                // checkpoint (and the line) normally — the old 80% force-complete
+                // let drivers skip the final checkpoint through the pits.
                 this.finalizeExit(player, heat, driver);
             }
         }
@@ -557,6 +547,31 @@ public class PitStopManager {
         if (this.playersInPitRegion.remove(from)) this.playersInPitRegion.add(to);
         Long start = this.pitStartTimes.remove(from);
         if (start != null) this.pitStartTimes.put(to, start);
+        // An open minigame belongs to the CAR, not the person: cancel it so the
+        // incoming driver isn't stuck without one and the outgoing one isn't
+        // left with a frozen inventory after the swap.
+        PitStopMinigame mg = this.activeMinigames.remove(from);
+        if (mg != null && !mg.isCompleted()) {
+            mg.cancel();
+        }
+        Long cd = this.pitCooldowns.remove(from);
+        if (cd != null) this.pitCooldowns.put(to, cd);
+    }
+
+    /**
+     * Per-lap pit state. "Already pitted" is a THIS-LAP flag: it must reset when
+     * the lap turns over, otherwise a driver who leaves the pit without crossing
+     * the exit region (or disconnects mid-pit) stays "completed" forever and the
+     * minigame never opens again on later laps. Called from the lap-crossing path.
+     */
+    public void onLapCompleted(UUID playerId) {
+        if (playerId == null) return;
+        this.pitStopCompleted.remove(playerId);
+        this.playersPassedPitStop.remove(playerId);
+        this.playersInPit.remove(playerId);
+        this.playersInPitRegion.remove(playerId);
+        this.pitStartTimes.remove(playerId);
+        this.pitCooldowns.remove(playerId);
     }
 
     public PitBoxRegion getPitBoxAt(Location location) {
