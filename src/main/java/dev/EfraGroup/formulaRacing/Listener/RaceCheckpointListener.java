@@ -218,6 +218,20 @@ public class RaceCheckpointListener implements Listener {
                                     }
                                 }
 
+                                // Skip-reset only applies to a lap that actually STARTED
+                                // (crossed START/END). Before that, crossing a future
+                                // checkpoint (spawn past the line, sighting lap, grid
+                                // roll-out) must not reset the player. The old code
+                                // ran the skip loop unconditionally, so any future-CP
+                                // touch before the timer started teleported the player
+                                // back to spawn. Gate on "lap in progress" — either a
+                                // currentLap exists from the crossing flow, or the
+                                // driver already reached >=1 checkpoint this lap.
+                                boolean lapInProgress = driver.getCurrentLap() != null
+                                    || driver.getCheckpointsReached() > 0;
+                                if (!lapInProgress) {
+                                    return;
+                                }
                                 // Re-crossing a checkpoint that was ALREADY
                                 // passed this lap is free — driving back over
                                 // the line is legal. Only a checkpoint AHEAD of
