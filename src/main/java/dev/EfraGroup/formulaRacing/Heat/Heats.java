@@ -2372,6 +2372,7 @@ public class Heats {
                 case FINAL -> var10000 = "F";
                 case ELIMINATION -> var10000 = "E";
                 case SPRINT_RACE -> var10000 = "S";
+                case PODIUM -> var10000 = "PD";
                 default -> throw new MatchException(
                     (String) null,
                     (Throwable) null
