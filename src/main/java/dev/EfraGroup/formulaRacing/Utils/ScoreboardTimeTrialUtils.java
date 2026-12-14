@@ -516,7 +516,7 @@ public class ScoreboardTimeTrialUtils {
         // The viewer's own row is highlighted by bold weight rather than colour, so the
         // time column stays readable in the same white as everyone else's. The &r after
         // the number stops the bold from leaking into the time column.
-        String rank = (isMe ? color + "&l" : color) + pos + (isMe ? "&r" : "");
+        String rank = (isMe ? color + "&l" : color) + ordinal(pos) + (isMe ? "&r" : "");
 
         // Separator bars (||): first bar uses the player's chosen primary colour
         // (color1), second bar uses their accent colour (color2), both bold+italic.
@@ -530,6 +530,20 @@ public class ScoreboardTimeTrialUtils {
         String marker = bar1Color + "&o&l" + accent + "&r" + bar2Color + "&o&l" + accent + "&r";
 
         return rank + " " + timeDisplay + " " + marker + " " + nameDisplay;
+    }
+
+    /** English ordinal: 1st, 2nd, 3rd, 4th... (11th/12th/13th are the teens exception). */
+    private static String ordinal(int n) {
+        int mod100 = Math.abs(n) % 100;
+        if (mod100 >= 11 && mod100 <= 13) {
+            return n + "th";
+        }
+        return switch (Math.abs(n) % 10) {
+            case 1 -> n + "st";
+            case 2 -> n + "nd";
+            case 3 -> n + "rd";
+            default -> n + "th";
+        };
     }
 
     private UUID resolvePlayerUuid(String playerName) {
