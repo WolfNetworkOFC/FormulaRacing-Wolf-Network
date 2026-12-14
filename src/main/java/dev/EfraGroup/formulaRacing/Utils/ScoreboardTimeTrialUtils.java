@@ -478,7 +478,7 @@ public class ScoreboardTimeTrialUtils {
             color = "&f";
         } else {
             switch (pos) {
-                case 1 -> color = "&6";
+                case 1 -> color = "&e";
                 case 2 -> color = "&7";
                 case 3 -> color = "&c";
                 default -> color = "&f";
