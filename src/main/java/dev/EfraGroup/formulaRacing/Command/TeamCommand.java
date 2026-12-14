@@ -32,7 +32,7 @@ public class TeamCommand extends BaseCommand {
 
     @Default
     public void onDefault(CommandSender sender) {
-        sender.sendMessage(ChatColor.YELLOW + "Uso: /team create <nome> | delete <nome> | add <team> <player> | remove <team> <player> | info <team> | list");
+        sender.sendMessage(ChatColor.YELLOW + "Uso: /team create <nome> | delete <time> | add <time> <player> | remove <time> <player> | start <time> <player> | info <time> | list");
     }
 
     @Subcommand("create|criar")
@@ -55,8 +55,9 @@ public class TeamCommand extends BaseCommand {
         player.sendMessage(ChatColor.GREEN + "Equipe '" + team.getName() + "' criada (id " + team.getId() + ").");
     }
 
-    @Subcommand("delete|deletar|remover")
-    @Syntax("<name>")
+    @Subcommand("delete|deletar")
+    @CommandCompletion("@teams")
+    @Syntax("<team>")
     @Description("Deletes a team")
     public void onDelete(CommandSender sender, String name) {
         Team team = teamManager.getTeam(name);
@@ -72,6 +73,7 @@ public class TeamCommand extends BaseCommand {
     }
 
     @Subcommand("add|adicionar")
+    @CommandCompletion("@teams @teamplayers")
     @Syntax("<team> <player>")
     @Description("Adds a player to a team")
     public void onAdd(CommandSender sender, String teamName, String playerName) {
@@ -97,6 +99,7 @@ public class TeamCommand extends BaseCommand {
     }
 
     @Subcommand("remove|remover")
+    @CommandCompletion("@teams @teamplayers")
     @Syntax("<team> <player>")
     @Description("Removes a player from a team")
     public void onRemove(CommandSender sender, String teamName, String playerName) {
@@ -122,6 +125,7 @@ public class TeamCommand extends BaseCommand {
     }
 
     @Subcommand("start|starter|titular")
+    @CommandCompletion("@teams @teamplayers")
     @Syntax("<team> <player>")
     @Description("Sets which player starts the heat (moves to front of team list)")
     public void onStart(CommandSender sender, String teamName, String playerName) {
@@ -148,6 +152,7 @@ public class TeamCommand extends BaseCommand {
     }
 
     @Subcommand("info")
+    @CommandCompletion("@teams")
     @Syntax("<team>")
     @Description("Shows team info")
     public void onInfo(CommandSender sender, String teamName) {
