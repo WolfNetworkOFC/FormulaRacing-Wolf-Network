@@ -120,7 +120,9 @@ public class WorldEditSelect {
         for (int i = 0; i < points.size(); i++) {
             if (i > 0) sb.append(";");
             Location p = points.get(i);
-            sb.append(String.format("%.0f,%.0f,%.0f", p.getX(), p.getY(), p.getZ()));
+            // Canonical stored form is "x,z" (the polygon test is 2D on XZ).
+            // The parser also accepts the legacy "x,y,z" for old rows.
+            sb.append(String.format("%.0f,%.0f", p.getX(), p.getZ()));
         }
         return sb.toString();
     }

@@ -162,9 +162,15 @@ public class RegionMathUtils {
       }
 
       private static boolean pointInPolygon(double x, double z, double[][] polygon) {
+          if (polygon == null || polygon.length < 3) {
+              return false;
+          }
           int n = polygon.length;
           boolean inside = false;
           for (int i = 0, j = n - 1; i < n; j = i++) {
+              if (polygon[i] == null || polygon[j] == null || polygon[i].length < 2 || polygon[j].length < 2) {
+                  continue;
+              }
               double xi = polygon[i][0], zi = polygon[i][1];
               double xj = polygon[j][0], zj = polygon[j][1];
               if (((zi > z) != (zj > z)) && (x < (xj - xi) * (z - zi) / (zj - zi) + xi)) {

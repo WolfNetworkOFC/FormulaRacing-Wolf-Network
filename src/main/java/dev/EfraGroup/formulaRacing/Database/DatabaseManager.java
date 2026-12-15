@@ -2930,6 +2930,13 @@ public class DatabaseManager {
     ) {
         if (!WorldEditSelect.hasSelection(player)) return false;
 
+        // Polygonal WorldEdit selection -> POLY checkpoint (points in XZ).
+        WorldEditSelect.SelectionData sel = WorldEditSelect.getSelectionData(player);
+        if (sel != null && "POLY".equals(sel.getShape()) && sel.getPoints() != null && sel.getPoints().size() >= 3) {
+            String polyPoints = WorldEditSelect.getPointsString(sel.getPoints());
+            return addCheckpointPoly(checkpointId, trackNameWS, player, polyPoints);
+        }
+
         Location selMin = WorldEditSelect.getMin(player);
         Location selMax = WorldEditSelect.getMax(player);
         String world = selMin.getWorld().getName();
@@ -10392,17 +10399,29 @@ public class DatabaseManager {
                 return new double[0][];
             }
             String[] pairs = points.split(";");
-            double[][] result = new double[pairs.length][];
-            for (int i = 0; i < pairs.length; i++) {
-                String[] coords = pairs[i].split(",");
-                if (coords.length == 2) {
-                    result[i] = new double[] {
-                        Double.parseDouble(coords[0]),
-                        Double.parseDouble(coords[1]),
-                    };
+            java.util.List<double[]> parsed = new java.util.ArrayList<>();
+            for (String pair : pairs) {
+                String[] coords = pair.split(",");
+                try {
+                    if (coords.length == 2) {
+                        // "x,z" — canonical stored form.
+                        parsed.add(new double[] {
+                            Double.parseDouble(coords[0].trim()),
+                            Double.parseDouble(coords[1].trim()),
+                        });
+                    } else if (coords.length >= 3) {
+                        // Legacy form written by WorldEditSelect.getPointsString:
+                        // "x,y,z". The polygon test is 2D (XZ), so Y is dropped.
+                        parsed.add(new double[] {
+                            Double.parseDouble(coords[0].trim()),
+                            Double.parseDouble(coords[2].trim()),
+                        });
+                    }
+                } catch (NumberFormatException ignored) {
+                    // skip malformed point
                 }
             }
-            return result;
+            return parsed.toArray(new double[0][]);
         }
 
         public double getMinX() {
