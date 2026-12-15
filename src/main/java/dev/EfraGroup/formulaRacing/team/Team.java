@@ -11,10 +11,13 @@ import java.util.UUID;
 public class Team implements Comparable<Team> {
 
     private final int id;
-    private String name;
+    private volatile String name;
     private final UUID creator;
     private final long dateCreated;
-    private final List<UUID> players = new ArrayList<>();
+    // CopyOnWriteArrayList: membership is edited rarely (command thread) but
+    // iterated from region threads without locks — no CME, no lost updates
+    // for the small roster sizes teams have.
+    private final List<UUID> players = new java.util.concurrent.CopyOnWriteArrayList<>();
     private String tuningJson; // optional, reserved for future TeamTuning
 
     public Team(int id, String name, UUID creator, long dateCreated) {
@@ -82,6 +85,11 @@ public class Team implements Comparable<Team> {
 
     public void setTuningJson(String tuningJson) {
         this.tuningJson = tuningJson;
+    }
+
+    /** Snapshot copy of the roster (safe to iterate off-thread). */
+    public List<UUID> playersSnapshot() {
+        return new ArrayList<>(players);
     }
 
     public static boolean isValidTeamName(String name) {

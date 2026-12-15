@@ -19,15 +19,20 @@ public class Driver {
     private int id;
     private final UUID uuid;
     private final int heatId;
-    private int position;
-    private int startPosition;
-    private Long startTime;
-    private Long endTime;
-    private int pitstops;
-    private Long qualifyingTime;
+    // Folia: Driver state is read/written from multiple region threads
+    // (owner thread appends laps; updateLivePositions/checkpoint handlers of
+    // OTHER drivers iterate). laps is read-heavy/append-rare, so a
+    // CopyOnWriteArrayList gives lock-free iteration without CME; the maps
+    // become concurrent and hot scalars volatile.
+    private volatile int position;
+    private volatile int startPosition;
+    private volatile Long startTime;
+    private volatile Long endTime;
+    private volatile int pitstops;
+    private volatile Long qualifyingTime;
     private final List<Lap> laps;
-    private Lap currentLap;
-    private int checkpointsReached;
+    private volatile Lap currentLap;
+    private volatile int checkpointsReached;
     private DriverState state;
     private boolean offline = false;
     private org.bukkit.Location lastLocation;
@@ -38,7 +43,7 @@ public class Driver {
     private boolean ptpActive;
     private String cachedDelta;
     private int lastProcessedCheckpointId;
-    private Map<Integer, Long> bestLapCheckpointTimes;
+    private volatile Map<Integer, Long> bestLapCheckpointTimes;
     private final Map<Integer, Long> sessionCheckpointTimes;
     private long lastCheckpointTime;
     private int resetCount;
@@ -64,8 +69,8 @@ public class Driver {
         this.ptpActive = false;
         this.cachedDelta = "";
         this.lastProcessedCheckpointId = -1;
-        this.bestLapCheckpointTimes = new HashMap();
-        this.sessionCheckpointTimes = new HashMap();
+        this.bestLapCheckpointTimes = new java.util.concurrent.ConcurrentHashMap<>();
+        this.sessionCheckpointTimes = new java.util.concurrent.ConcurrentHashMap<>();
         this.lastCheckpointTime = 0L;
         this.lagStartPassed = false;
         this.lagEndPassed = false;
@@ -74,7 +79,7 @@ public class Driver {
         this.startPosition = startPosition;
         this.position = startPosition;
         this.pitstops = 0;
-        this.laps = new ArrayList();
+        this.laps = new java.util.concurrent.CopyOnWriteArrayList<>();
         this.checkpointsReached = 0;
         this.state = DriverState.SETUP;
         this.ersenergy = 50;

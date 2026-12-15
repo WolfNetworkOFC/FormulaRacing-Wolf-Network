@@ -151,6 +151,15 @@ public class RaceCheckpointListener implements Listener {
                                         }
                                     }
                                 }
+                                // Capture whether a lap was ALREADY in progress
+                                // BEFORE any auto-init: the skip gate below must
+                                // know if the lap actually started (crossed
+                                // START/END). Auto-initialising first would make
+                                // the gate permanently true (dead code) — that
+                                // was the "cross CP10 before timer starts ->
+                                // reset to spawn" symptom.
+                                boolean lapAlreadyStarted = driver.getCurrentLap() != null
+                                    || driver.getCheckpointsReached() > 0;
                                 if (driver.getCurrentLap() == null) {
                                     // Don't lose the checkpoint just because the first
                                     // START/END crossing hasn't initialised the lap yet
@@ -227,9 +236,7 @@ public class RaceCheckpointListener implements Listener {
                                 // back to spawn. Gate on "lap in progress" — either a
                                 // currentLap exists from the crossing flow, or the
                                 // driver already reached >=1 checkpoint this lap.
-                                boolean lapInProgress = driver.getCurrentLap() != null
-                                    || driver.getCheckpointsReached() > 0;
-                                if (!lapInProgress) {
+                                if (!lapAlreadyStarted) {
                                     return;
                                 }
                                 // Re-crossing a checkpoint that was ALREADY
@@ -546,13 +553,14 @@ public class RaceCheckpointListener implements Listener {
                     );
             }
 
-            // AI drivers have no Player to message/announce to; the lap is already
-            // persisted above, so skip the player-facing updates.
-            if (player == null) {
-                return;
+            // AI drivers have no Player to message/announce to, but lap STATE
+            // progression (finish check, newLap) must still run — returning
+            // here froze AI drivers on the same Lap object forever (re-adding
+            // it to laps every crossing, never finishing by lap count).
+            // Only the player-facing messaging below is skipped for AI.
+            if (player != null) {
+                this.checkFastestLap(driver, completedLap, heat, player);
             }
-
-            this.checkFastestLap(driver, completedLap, heat, player);
             String lapTime = this.formatTime(completedLap.getLapTime());
             int lapNumber = driver.getLapCount();
             String deltaStr = "";
@@ -595,18 +603,20 @@ public class RaceCheckpointListener implements Listener {
                     heat.getTotalLaps() > 0 &&
                     driver.getLapCount() >= heat.getTotalLaps();
                 if (timeExpired || lapsComplete) {
-                    if (timeExpired) {
-                        this.plugin.sendMessage(
-                            player,
-                            "race_session_ended",
-                            new String[0]
-                        );
-                    } else {
-                        this.plugin.sendMessage(
-                            player,
-                            "race_laps_complete",
-                            new String[0]
-                        );
+                    if (player != null) {
+                        if (timeExpired) {
+                            this.plugin.sendMessage(
+                                player,
+                                "race_session_ended",
+                                new String[0]
+                            );
+                        } else {
+                            this.plugin.sendMessage(
+                                player,
+                                "race_laps_complete",
+                                new String[0]
+                            );
+                        }
                     }
 
                     this.handleDriverFinished(driver, heat, player);
@@ -632,6 +642,7 @@ public class RaceCheckpointListener implements Listener {
 
             driver.newLap();
             if (
+                player != null &&
                 heat.getHeatState() == HeatState.RACING &&
                 heat.getTotalPits() > 0
             ) {
@@ -657,7 +668,7 @@ public class RaceCheckpointListener implements Listener {
             this.plugin.getDebugManager().logRaceSystem(
                 String.format(
                     "§a[LAP] %s completed lap %d in %s (laps.size=%d, heatState=%s)",
-                    player.getName(),
+                    driverName,
                     lapNumber,
                     lapTime,
                     driver.getLaps().size(),
@@ -805,6 +816,7 @@ public class RaceCheckpointListener implements Listener {
             if (player.isOnline()) {
                 this.plugin.getRaceActionBarManager().removePlayer(player);
             }
+            this.checkAllFinished(heat);
             return;
         }
         if (
@@ -840,6 +852,7 @@ public class RaceCheckpointListener implements Listener {
             if (player.isOnline()) {
                 this.plugin.getRaceActionBarManager().removePlayer(player);
             }
+            this.checkAllFinished(heat);
             return;
         }
 
@@ -871,6 +884,7 @@ public class RaceCheckpointListener implements Listener {
             if (player.isOnline()) {
                 this.plugin.getRaceActionBarManager().removePlayer(player);
             }
+            this.checkAllFinished(heat);
         } else {
             int position =
                 (int) heat

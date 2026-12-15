@@ -216,7 +216,13 @@ public class DriverSwapHandler {
             targetLoc = entry.getLastCheckpointLocation().clone();
         }
         if (targetLoc == null) {
-            targetLoc = requester.getLocation().clone();
+            // No known car/checkpoint position: deny rather than teleporting
+            // the reserve to wherever they're standing while inheriting the
+            // car's lap/checkpoint progress (free progress exploit).
+            plugin.getDebugManager().logRaceSystem("[DriverSwap] offline negado: sem posição conhecida do carro para " + requester.getName());
+            requester.sendMessage(net.md_5.bungee.api.ChatColor.translateAlternateColorCodes('&',
+                "&cTroca negada: posição do carro desconhecida (nenhum checkpoint registrado)."));  
+            return false;
         }
 
         performTransfer(requester.getUniqueId(), activeUUID, heat, entry, true, SwapType.OFFLINE_REPLACEMENT, targetLoc);
@@ -266,7 +272,10 @@ public class DriverSwapHandler {
         // create new driver preserving state
         Driver newDriverObj = new Driver(newDriverUUID, heat.getId(), oldStartPosition);
         newDriverObj.setPosition(oldPosition);
-        newDriverObj.setPitstops(oldPits + (swapType == SwapType.RIGHT_CLICK ? 1 : 0));
+        // A swap is NOT a pitstop: the outgoing driver already earned (or not)
+        // the pit credit via the minigame. Adding +1 here double-counted a
+        // completed pit and credited swaps where nobody pitted at all.
+        newDriverObj.setPitstops(oldPits);
         // Carry over the lap in progress + completed laps so checkpoint detection,
         // lap timing and the scoreboard keep working seamlessly after the swap.
         if (oldCurrentLap != null) newDriverObj.setCurrentLap(oldCurrentLap);

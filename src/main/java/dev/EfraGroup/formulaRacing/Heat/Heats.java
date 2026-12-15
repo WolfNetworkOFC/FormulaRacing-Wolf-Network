@@ -1135,8 +1135,11 @@ public class Heats {
                 );
             }
 
-            // Schedule the countdown task
-            SchedulerHelper.runTaskTimer(this.plugin, () -> {
+            // Schedule the countdown task. The handle MUST be stored: without
+            // it the task leaked forever and, after a heat restart, the old
+            // timer decremented the shared counter a second time per second
+            // (bossbar at 2× speed, finishHeat firing early).
+            this.finalRaceBossbarTask = SchedulerHelper.runTaskTimer(this.plugin, () -> {
                 int remaining;
                 synchronized (this.finalRaceBossbarLock) {
                     if (!this.finalRaceBossbarActive) {
@@ -1378,7 +1381,7 @@ public class Heats {
             this.stopSessionTimer();
             this.updateLivePositions();
             if (this.plugin.getPitStopManager() != null) {
-                this.plugin.getPitStopManager().clear();
+                this.plugin.getPitStopManager().clearForHeat(this.drivers.keySet());
             }
 
             this.gridManager.clear();
@@ -1647,7 +1650,7 @@ public class Heats {
         // Clear timers and managers
         this.stopSessionTimer();
         if (this.plugin.getPitStopManager() != null) {
-            this.plugin.getPitStopManager().clear();
+            this.plugin.getPitStopManager().clearForHeat(this.drivers.keySet());
         }
         this.gridManager.clear();
         this.plugin.getRaceActionBarManager().removeHeat(this);

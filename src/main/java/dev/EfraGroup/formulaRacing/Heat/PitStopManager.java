@@ -305,7 +305,17 @@ public class PitStopManager {
             heat.getRound().getEvent().getAnnouncements().broadcastPitExit(heat, driver);
         }
 
-        this.clearPitStopState(player.getUniqueId());
+        // Exit clears the in-pit bookkeeping but MUST keep pitStopCompleted:
+        // "already pitted" is a per-lap flag cleared only by onLapCompleted.
+        // Removing it here let the driver re-enter on the SAME lap and earn a
+        // second mandatory-pit credit. (clearPitStopState stays for full
+        // cleanup paths: daily/quick race, quit, heat clear.)
+        UUID playerId = player.getUniqueId();
+        this.playersPassedPitStop.remove(playerId);
+        this.playersInPitRegion.remove(playerId);
+        this.pitStartTimes.remove(playerId);
+        this.activeMinigames.remove(playerId);
+        this.playersInPit.remove(playerId);
     }
 
     private void startMinigame(Player player, Heats heat) {
@@ -418,6 +428,31 @@ public class PitStopManager {
         this.pitCooldowns.clear();
         this.pitStopCompleted.clear();
         this.driverSwappedLaps.clear();
+    }
+
+    /**
+     * Per-heat cleanup: only touches players registered in THIS heat (past or
+     * current drivers), so finishing/resetting one heat never cancels another
+     * heat's open minigames, cooldowns or per-lap pit flags. Called from
+     * Heats.finishHeat/resetHeat with the heat's driver UUIDs.
+     */
+    public void clearForHeat(java.util.Collection<UUID> heatPlayerIds) {
+        if (heatPlayerIds == null || heatPlayerIds.isEmpty()) return;
+        for (UUID playerId : heatPlayerIds) {
+            PitStopMinigame minigame = this.activeMinigames.remove(playerId);
+            if (minigame != null && !minigame.isCompleted()) {
+                Player player = this.plugin.getServer().getPlayer(playerId);
+                if (player != null) {
+                    player.closeInventory();
+                }
+                minigame.cancel();
+            }
+            this.playersInPit.remove(playerId);
+            this.pitCooldowns.remove(playerId);
+            this.pitStopCompleted.remove(playerId);
+            this.driverSwappedLaps.remove(playerId);
+            this.clearPitStopState(playerId);
+        }
     }
 
     public void addPitStopEntry(String trackNameWS, Location min, Location max) {
