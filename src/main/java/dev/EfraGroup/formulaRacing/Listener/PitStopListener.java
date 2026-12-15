@@ -402,7 +402,10 @@ public class PitStopListener implements Listener {
             this.plugin.sendMessage(player, "pit_invalid_game", new String[0]);
         }
 
-        this.pitStopManager.clearPitStopState(playerId);
+        // Exit cleanup must KEEP pitStopCompleted (per-lap "already pitted"
+        // flag, cleared on lap turnover) — the full clearPitStopState here
+        // let the driver re-pit on the same lap for a second credit.
+        this.pitStopManager.clearOnPitExit(playerId);
     }
 
     private void onExitMinigameArea(Player player) {

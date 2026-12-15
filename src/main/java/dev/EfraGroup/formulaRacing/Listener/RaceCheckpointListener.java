@@ -769,13 +769,17 @@ public class RaceCheckpointListener implements Listener {
         Heats heat,
         Player player
     ) {
+        // player is null for AI-driven cars (RaceSession passes null). Every
+        // player.* use below must be guarded — an unguarded getName()/isOnline()
+        // NPE'd the finish of every AI driver, leaving the heat uncompletable.
+        String driverName = player != null ? player.getName() : "AI:" + driver.getCustomName();
         long finishTime =
             driver.getCurrentLap() != null &&
             driver.getCurrentLap().getLapEnd() > 0L
                 ? driver.getCurrentLap().getLapEnd()
                 : System.currentTimeMillis();
         HeatState sessionState = heat.getHeatState();
-        if (this.plugin.getPTP() != null) {
+        if (player != null && this.plugin.getPTP() != null) {
             this.plugin.getPTP().disablePTP(player, driver);
         } else {
             driver.setPtpActive(false);
@@ -789,7 +793,7 @@ public class RaceCheckpointListener implements Listener {
         ) {
             this.plugin.getDebugManager().logRaceSystem(
                 "§c[LAG] " +
-                    player.getName() +
+                    driverName +
                     " tentou finish sem passar LAGSTART - DNF"
             );
             driver.setDnf(true);
@@ -813,7 +817,7 @@ public class RaceCheckpointListener implements Listener {
                         Instant.ofEpochMilli(finishTime)
                     );
             }
-            if (player.isOnline()) {
+            if (player != null && player.isOnline()) {
                 this.plugin.getRaceActionBarManager().removePlayer(player);
             }
             this.checkAllFinished(heat);
@@ -825,7 +829,7 @@ public class RaceCheckpointListener implements Listener {
         ) {
             this.plugin.getDebugManager().logRaceSystem(
                 "§c[LAG] " +
-                    player.getName() +
+                    driverName +
                     " tentou finish sem passar LAGEND - DNF"
             );
             driver.setDnf(true);
@@ -849,7 +853,7 @@ public class RaceCheckpointListener implements Listener {
                         Instant.ofEpochMilli(finishTime)
                     );
             }
-            if (player.isOnline()) {
+            if (player != null && player.isOnline()) {
                 this.plugin.getRaceActionBarManager().removePlayer(player);
             }
             this.checkAllFinished(heat);
@@ -881,7 +885,7 @@ public class RaceCheckpointListener implements Listener {
                     );
             }
 
-            if (player.isOnline()) {
+            if (player != null && player.isOnline()) {
                 this.plugin.getRaceActionBarManager().removePlayer(player);
             }
             this.checkAllFinished(heat);
@@ -919,11 +923,11 @@ public class RaceCheckpointListener implements Listener {
                     .updateDriverPosition(driver.getId(), position);
             }
 
-            if (player.isOnline()) {
+            if (player != null && player.isOnline()) {
                 this.plugin.getRaceActionBarManager().removePlayer(player);
             }
 
-            if (sessionState == HeatState.RACING) {
+            if (player != null && sessionState == HeatState.RACING) {
                 // teleportToSpectatorArea ejects the player from the boat BEFORE
                 // teleporting (Bukkit silently no-ops a teleport while the player
                 // is inside a vehicle, which is why finish teleports silently failed).

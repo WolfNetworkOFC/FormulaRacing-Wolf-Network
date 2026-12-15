@@ -568,6 +568,21 @@ public class PitStopManager {
     }
 
     /**
+     * Exit-time cleanup (pit EXIT region): clears the in-pit bookkeeping but
+     * KEEPS pitStopCompleted — "already pitted" is a per-lap flag cleared
+     * only by onLapCompleted. The listener used to call the full
+     * clearPitStopState here, which undid finalizeExit's fix and let the
+     * driver re-pit on the same lap for a second mandatory-pit credit.
+     */
+    public void clearOnPitExit(UUID playerId) {
+        this.playersPassedPitStop.remove(playerId);
+        this.playersInPitRegion.remove(playerId);
+        this.pitStartTimes.remove(playerId);
+        this.activeMinigames.remove(playerId);
+        this.playersInPit.remove(playerId);
+    }
+
+    /**
      * Transfers "already pitted this lap" state from the old driver to the new one
      * after a driver swap, so the minigame doesn't reopen for the new driver on the
      * same lap (onPlayerEnterPit gates on pitStopCompleted). Also carries over the
