@@ -481,7 +481,7 @@ public class ScoreboardTimeTrialUtils {
                 case 1 -> color = "&e";
                 case 2 -> color = "&7";
                 case 3 -> color = "&c";
-                default -> color = "&f";
+                default -> color = "&7";
             }
         }
 
@@ -491,7 +491,9 @@ public class ScoreboardTimeTrialUtils {
               "CP (" +
               this.formatTime(tr.getTime()) +
               ")";
-        String timeDisplay = "&f" + TimingScoreboardStyle.padRight(timeRaw, 12);
+        String timeDisplay = isMe
+            ? "&f&l" + TimingScoreboardStyle.padRight(timeRaw, 12) + "&r"
+            : "&f" + TimingScoreboardStyle.padRight(timeRaw, 12);
         String configured = FormulaRacing.getInstance()
             .getConfig()
             .getString("scoreboard.style.accent-marker", "┃");
@@ -508,7 +510,7 @@ public class ScoreboardTimeTrialUtils {
         if (compact && !isMe && nameBase != null && nameBase.length() > 3) {
             nameBase = nameBase.substring(0, 3);
         }
-        String nameColor = isMe ? "&e&l" : "&f&r";
+        String nameColor = isMe ? "&f&l" : "&f&r";
         String nameDisplay =
             nameColor +
                 TimingScoreboardStyle.padRight(nameBase, compact ? 3 : 14) +
