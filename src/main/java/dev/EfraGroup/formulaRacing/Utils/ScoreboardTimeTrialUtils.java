@@ -476,12 +476,14 @@ public class ScoreboardTimeTrialUtils {
         String color;
         if (isMe) {
             color = "&f";
+        } else if (pos >= 4 && pos <= 9) {
+            color = "&7";
         } else {
             switch (pos) {
                 case 1 -> color = "&e";
                 case 2 -> color = "&7";
                 case 3 -> color = "&c";
-                default -> color = "&7";
+                default -> color = "&f";
             }
         }
 
