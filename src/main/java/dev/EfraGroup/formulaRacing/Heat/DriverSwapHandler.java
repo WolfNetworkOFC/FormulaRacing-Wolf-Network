@@ -272,10 +272,10 @@ public class DriverSwapHandler {
         // create new driver preserving state
         Driver newDriverObj = new Driver(newDriverUUID, heat.getId(), oldStartPosition);
         newDriverObj.setPosition(oldPosition);
-        // A swap is NOT a pitstop: the outgoing driver already earned (or not)
-        // the pit credit via the minigame. Adding +1 here double-counted a
-        // completed pit and credited swaps where nobody pitted at all.
-        newDriverObj.setPitstops(oldPits);
+        // A right-click swap in the pits COUNTS as a pitstop (team rule):
+        // the pit crew changed the driver during the stop. Offline
+        // replacement swaps do not count.
+        newDriverObj.setPitstops(oldPits + (swapType == SwapType.RIGHT_CLICK ? 1 : 0));
         // Carry over the lap in progress + completed laps so checkpoint detection,
         // lap timing and the scoreboard keep working seamlessly after the swap.
         if (oldCurrentLap != null) newDriverObj.setCurrentLap(oldCurrentLap);
