@@ -453,6 +453,85 @@ import dev.EfraGroup.formulaRacing.PacketSender;
         }
 
         /**
+         * Random Time Trial limited to tracks the player has NEVER touched: no
+         * finished time, no incomplete run, no 0-checkpoint entry. Same pool and
+         * compatibility checks as /ttr, minus the "recent tracks" reroll (there
+         * is nothing to repeat: a played track is excluded by definition).
+         */
+        @CommandAlias("timetrialrandomnew|ttrn|timetrialrnew|ttrnew")
+        @Description("Joins a random Time Trial on a track you have never played")
+        public void onRandomNew(Player player) {
+            if (isBusy(player)) {
+                return;
+            }
+
+            final UUID uuid = player.getUniqueId();
+            final String playerName = player.getName();
+            final boolean hasBoatUtils = FormulaRacing.hasOpenBoatUtilsMod(player);
+            final int clientProtocol = player.getProtocolVersion();
+
+            SchedulerHelper.runAsync(this.plugin, () -> {
+                Set<String> openTracks = this.mysql.getOpenTracks();
+                if (openTracks.isEmpty()) {
+                    SchedulerHelper.runTaskFor(this.plugin, player, () -> {
+                        if (player.isOnline()) this.plugin.sendMessage(player, "tt_no_tracks_avail");
+                    });
+                    return;
+                }
+
+                // Tracks the player already has ANY record on are excluded.
+                java.util.Set<String> played = this.mysql.getTracksPlayedByPlayer(uuid);
+
+                List<String> validTracks = new ArrayList<>();
+                for (String t : this.collectValidRandomTracks(openTracks, null)) {
+                    if (!played.contains(normalizeTrackName(t))) {
+                        validTracks.add(t);
+                    }
+                }
+
+                if (validTracks.isEmpty()) {
+                    SchedulerHelper.runTaskFor(this.plugin, player, () -> {
+                        if (player.isOnline()) player.sendMessage(net.md_5.bungee.api.ChatColor.translateAlternateColorCodes('&',
+                                "&e[TT] &fVocê já tem registro em todas as pistas disponíveis."));
+                    });
+                    return;
+                }
+
+                // Same reroll pattern as /ttr: pop incompatible candidates.
+                final int poolSize = validTracks.size();
+                String trackName = null;
+                while (trackName == null && !validTracks.isEmpty()) {
+                    int index = this.random.nextInt(validTracks.size());
+                    String candidate = validTracks.get(index);
+                    if (this.mysql.checkMcVersion(clientProtocol, candidate) && (hasBoatUtils || !this.mysql.trackHaveBoatUtils(candidate))) {
+                        trackName = candidate;
+                    } else {
+                        validTracks.remove(index);
+                    }
+                }
+
+                if (trackName == null) {
+                    SchedulerHelper.runTaskFor(this.plugin, player, () -> {
+                        if (player.isOnline()) this.plugin.sendMessage(player, "tt_no_tracks_compatible");
+                    });
+                    return;
+                }
+
+                this.plugin.getDebugManager().logTimeTrialSystem(
+                    "[TTRN] " + playerName + " rolled new track '" + trackName + "' out of " + poolSize + " unplayed tracks"
+                );
+
+                DatabaseManager.TrackData trackData = this.mysql.getTrackData(trackName);
+                String owner = (trackData != null) ? trackData.getOwnerName() : null;
+                final String finalTrackName = trackName;
+
+                SchedulerHelper.runTaskFor(this.plugin, player, () -> {
+                    if (player.isOnline()) this.startTrack(player, finalTrackName, owner);
+                });
+            });
+        }
+
+        /**
          * Builds the pool of tracks that /ttr (and the hotbar's random item, which runs
          * the same command) can pick from: only open tracks whose world is loaded, that
          * have a spawn and at least one checkpoint, skipping the track the player is

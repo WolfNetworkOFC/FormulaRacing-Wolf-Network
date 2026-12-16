@@ -3741,6 +3741,33 @@ public class DatabaseManager {
         return results;
     }
 
+    /**
+     * Normalized track names this player has ANY record on in fr_player_times:
+     * a finished time, an incomplete run, or even a 0-checkpoint entry. Used by
+     * /ttrn to only offer tracks the player has never touched.
+     */
+    public synchronized java.util.Set<String> getTracksPlayedByPlayer(UUID playerUUID) {
+        java.util.Set<String> tracks = new java.util.HashSet<>();
+        if (playerUUID == null) {
+            return tracks;
+        }
+        String sql = "SELECT DISTINCT LOWER(trackNameWS) AS t FROM fr_player_times WHERE player_uuid = ?";
+        try (PreparedStatement ps = getOrConnect().prepareStatement(sql)) {
+            ps.setString(1, playerUUID.toString());
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    String t = rs.getString("t");
+                    if (t != null) {
+                        tracks.add(t.replaceAll("\\s+", "").toLowerCase(java.util.Locale.ROOT));
+                    }
+                }
+            }
+        } catch (SQLException e) {
+            handleSqlError(e);
+        }
+        return tracks;
+    }
+
     public synchronized List<Map<String, Object>> getAllTimesOnTrack(
         String trackName,
         int page
